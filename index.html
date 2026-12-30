@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://apis.google.com; connect-src 'self' https://*.googleapis.com; frame-src https://*.firebaseapp.com https://*.web.app; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#212121">
+<meta name="description" content="Entrées, sorties, épargne et dépenses prévues, mois par mois.">
+<title>Komptes</title>
+<link rel="icon" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside id="sidebar">
+  <div id="brand">Komptes</div>
+  <div id="yearbox">
+    <button id="yearbtn" aria-haspopup="true" aria-expanded="false"><span id="yearlabel"></span>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg>
+    </button>
+    <div id="yearpop" hidden></div>
+  </div>
+  <nav id="tabs" aria-label="Mois"></nav>
+  <nav id="foot" aria-label="Application">
+    <button id="acct" data-go="settings" hidden>
+      <svg width="20" height="20" viewBox="0 0 20 20"><path class="ic" d="M5.500 16.500a4.300 4.300 0 0 1-.6-8.550A5.600 5.600 0 0 1 15.600 8.600a4 4 0 0 1-.6 7.900z"/></svg>
+      <span></span></button>
+    <button data-view="notes">
+      <svg width="20" height="20" viewBox="0 0 20 20"><path class="ic" d="M5 1.5h7L16.5 6v10.5a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V3.500a2 2 0 0 1 1.500-2z"/><path class="ic-line" stroke-width="1.600" stroke-linecap="round" d="M6.800 8.500h6.400M6.800 11.500h6.400M6.800 14.500h3.600"/></svg>
+      Patch notes</button>
+    <button data-view="settings">
+      <svg width="20" height="20" viewBox="0 0 24 24"><path class="ic" fill-rule="evenodd" d="M9.700 1.500h4.600l.6 2.900 1.700 1 2.800-1 2.300 4-2.200 1.900v2l2.200 1.900-2.300 4-2.800-1-1.700 1-.6 2.900H9.700l-.6-2.900-1.700-1-2.800 1-2.300-4 2.200-1.900v-2L2.300 8.400l2.300-4 2.800 1 1.700-1zM12 8.300a3.100 3.100 0 1 0 0 6.200 3.100 3.100 0 0 0 0-6.200z"/></svg>
+      Réglages</button>
+  </nav>
+</aside>
+<div id="shade" hidden></div>
+<header id="topbar"><button id="menu" class="ico" aria-label="Menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 22 22" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.500 6h15M3.500 11h15M3.500 16h15"/></svg></button><h1 id="title"></h1><div id="actions"></div></header>
+<main id="main" tabindex="-1"></main>
+<dialog id="dlg"></dialog>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<div id="tip" hidden></div>
+<div id="toast" role="status" hidden></div>
+<script src="logic.js"></script>
+<script src="store.js"></script>
+<script src="config.js"></script>
+<script src="fusion.js"></script>
+<script src="sync.js"></script>
+<script src="patchnotes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
