@@ -34,10 +34,12 @@ button { cursor: pointer; border: 0; background: none; }
 .yhead { display: flex; justify-content: space-between; align-items: center; color: var(--ink2); font-size: 15px; padding-bottom: 6px; }
 .ygrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .ygrid button { height: 38px; border-radius: 8px; position: relative; }
-.ygrid button:hover { background: var(--raise2); }
-.ygrid button.on { background: var(--year); color: var(--on-year); }
-.ygrid button.on.has::after { background: var(--on-year); }
-.ygrid button.has::after { content: ''; position: absolute; left: calc(50% - 2px); bottom: 3px; width: 4px; height: 4px; border-radius: 50%; background: var(--ink2); }
+.ygrid button { background: color-mix(in srgb, var(--float), var(--c) 26%); color: var(--ink); }
+.ygrid button:hover { background: color-mix(in srgb, var(--float), var(--c) 50%); }
+.ygrid button.on { background: var(--c); color: var(--on); font-weight: 700; }
+
+.ygrid button.has::after { content: ''; position: absolute; left: calc(50% - 2px); bottom: 3px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.yhead .ico:disabled { visibility: hidden; }
 #tabs { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 9px 9px; }
 #tabs button, #foot button { width: 100%; text-align: left; border-radius: 10px; color: var(--ink2); }
 #tabs button { height: 40px; padding: 0 21px; font-size: 17px; display: block; }
@@ -139,6 +141,16 @@ h2.sec { margin: 0; padding: 16px 24px; font-size: 18px; border-bottom: 1px soli
 .color input { width: 58px; height: 34px; padding: 3px; border-radius: 9px; border: 1px solid var(--edge); background: var(--bg); cursor: pointer; }
 .color input::-webkit-color-swatch-wrapper { padding: 0; } .color input::-webkit-color-swatch { border: 0; border-radius: 6px; }
 .color .ico[disabled] { visibility: hidden; }
+.years { padding: 14px 24px 18px; border-top: 1px solid var(--line); }
+.years > div:first-child { display: flex; align-items: center; justify-content: space-between; min-height: 32px; } .years b { font-weight: 600; }
+.years p { margin: 0 0 12px; color: var(--ink3); font-size: 15px; }
+.yrow { display: grid; grid-template-columns: repeat(9, 1fr); gap: 10px; }
+.yrow label { display: grid; gap: 5px; justify-items: center; font-size: 14px; color: var(--ink2); }
+.yrow input { width: 100%; height: 34px; padding: 3px; border-radius: 9px; border: 1px solid var(--edge); background: var(--bg); cursor: pointer; }
+.yrow input::-webkit-color-swatch-wrapper { padding: 0; }
+.yrow input::-webkit-color-swatch { border: 0; border-radius: 6px; }
+.yrow input::-moz-color-swatch { border: 0; border-radius: 6px; }
+@media (max-width: 820px) { .yrow { grid-template-columns: repeat(3, 1fr); } .years { padding: 14px 16px 18px; } }
 .warn { margin: 0; padding: 12px 24px; border-top: 1px solid var(--line); color: var(--bad); }
 .ic { fill: var(--icon); } .ic-line { stroke: var(--side); }
 

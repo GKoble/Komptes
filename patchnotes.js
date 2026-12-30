@@ -2,6 +2,24 @@
 // Numéro X.Y : X = version majeure, Y = version mineure de correctifs.
 window.PATCH_NOTES = [
   {
+    version: '0.6',
+    date: '30 décembre 2026',
+    title: 'Années en couleurs',
+    notes: [
+      'Chaque année a sa couleur, sur 9 couleurs en arc-en-ciel. Elles se changent dans les réglages.',
+      "Dans la liste des années, les années passées n'apparaissent que si elles contiennent quelque chose.",
+      "Un clic à côté d'une fenêtre d'ajout, de modification ou de suppression la ferme."
+    ]
+  },
+  {
+    version: '0.5',
+    date: '30 décembre 2026',
+    title: 'Champs de saisie',
+    notes: [
+      'Le champ « Nom » devient « Libellé », pour que les gestionnaires de mots de passe ne le prennent plus pour un champ de contact.'
+    ]
+  },
+  {
     version: '0.4',
     date: '29 décembre 2026',
     title: 'Synchronisation avec Google',

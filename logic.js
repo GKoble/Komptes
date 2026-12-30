@@ -12,10 +12,14 @@
   const CURRENCIES = ['EUR', 'CHF', 'CAD', 'USD', 'GBP', 'XOF', 'MAD'];
 
   const COLORS = {
-    year: '#5f74e6', accent: '#5f74e6', icon: '#798bf2',
+    // Années : 9 couleurs en arc-en-ciel, y0 pour 2027, puis on recommence.
+    y0: '#5f74e6', y1: '#9a6be0', y2: '#dc68b4', y3: '#e5595f', y4: '#e8843c',
+    y5: '#e0b93a', y6: '#5fb85a', y7: '#2fae94', y8: '#35a7d6',
+    accent: '#5f74e6', icon: '#798bf2',
     in: '#7485ee', out: '#b8912b', save: '#22a58c', plan: '#b36ad6',
     text: '#f1f1f0', bg: '#161819', panel: '#1b1c1d', side: '#1b1c1d', top: '#212121'
   };
+  const yearKey = y => 'y' + (((y - 2027) % 9) + 9) % 9;
   const HEX = /^#[0-9a-f]{6}$/i;
   function luminance(hex) {
     const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -248,5 +252,13 @@
       : i.start <= ym(y, 12) && (!i.end || i.end >= ym(y, 1)));
   }
 
-  return { ym, shift, empty, normalize, parseAmount, month, savedTotal, plans, done, byName, year, add, edit, previousAmount, remove, yearHasData, CURRENCIES, COLORS, colors, contrast, inkOn, luminance };
+  // Années passées qui contiennent quelque chose, dans l'ordre.
+  function pastYears(data, now) {
+    const first = data.items.reduce((m, i) => Math.min(m, Number(i.start.slice(0, 4))), now);
+    const out = [];
+    for (let y = first; y < now; y++) if (yearHasData(data, y)) out.push(y);
+    return out;
+  }
+
+  return { yearKey, pastYears, ym, shift, empty, normalize, parseAmount, month, savedTotal, plans, done, byName, year, add, edit, previousAmount, remove, yearHasData, CURRENCIES, COLORS, colors, contrast, inkOn, luminance };
 });

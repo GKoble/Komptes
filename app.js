@@ -9,6 +9,8 @@ const KIND = {
   save: { one: 'Épargne', title: 'Nouvelle épargne', hint: 'Livret A, vacances…' },
   plan: { one: 'Dépense prévue', title: 'Nouvelle dépense prévue', hint: 'Vélo, voyage…' }
 };
+// Demande aux gestionnaires de mots de passe d'ignorer les champs de saisie.
+const NO_FILL = 'data-1p-ignore data-bwignore="true" data-lpignore="true" data-form-type="other"';
 const CHECK = '<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.500l4 4 8-9"/></svg>';
 const ALERT = '<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3l7.500 13.500h-15zM10 8.500v3.500M10 14.200v.1"/></svg>';
 const CROSS = '<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>';
@@ -17,7 +19,7 @@ const BIN = '<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke=
 
 const RESET = '<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v4.500h4.500M4.300 8.500A6.500 6.500 0 1 1 3.600 12"/></svg>';
 const COLOR_NAMES = {
-  year: 'Année', side: 'Barre de gauche', accent: 'Boutons de validation', top: 'Bandeau du haut',
+  side: 'Barre de gauche', accent: 'Boutons de validation', top: 'Bandeau du haut',
   in: 'Entrées', bg: 'Fond de la page', out: 'Sorties', panel: 'Cadres',
   save: 'Épargne', text: 'Texte', plan: 'Dépenses prévues', icon: 'Icônes du menu'
 };
@@ -34,9 +36,10 @@ const monthName = k => { const [y, m] = k.split('-'); return MONTHS[m - 1].toLow
 
 function applyColors() {
   const c = L.colors(data), root = document.documentElement, light = L.luminance(c.panel) > 0.35;
-  for (const k of ['year', 'accent', 'icon', 'in', 'out', 'save', 'plan', 'bg', 'panel', 'side', 'top']) root.style.setProperty('--' + k, c[k]);
+  for (const k of ['accent', 'icon', 'in', 'out', 'save', 'plan', 'bg', 'panel', 'side', 'top']) root.style.setProperty('--' + k, c[k]);
   root.style.setProperty('--ink', c.text);
-  root.style.setProperty('--on-year', L.inkOn(c.year));
+  root.style.setProperty('--year', c[L.yearKey(year)]);
+  root.style.setProperty('--on-year', L.inkOn(c[L.yearKey(year)]));
   root.style.setProperty('--on-accent', L.inkOn(c.accent));
   root.style.setProperty('--bad', light ? '#b3261e' : '#f08080');
   root.style.setProperty('--good', light ? '#1a7f4b' : '#4cc38a');
@@ -99,16 +102,22 @@ function renderSide() {
   });
 }
 
+// Années proposées : les années passées seulement si elles contiennent quelque chose, puis toutes les suivantes.
+function yearList() {
+  const now = new Date().getFullYear(), past = [...new Set([...L.pastYears(data, now), ...(year < now ? [year] : [])])].sort((a, b) => a - b);
+  return { at: k => k < past.length ? past[k] : now + k - past.length, index: y => y < now ? past.indexOf(y) : past.length + y - now };
+}
 function renderYears() {
-  const p = $('#yearpop');
-  p.innerHTML = `<div class="yhead"><button class="ico" data-step="-12" aria-label="Années précédentes">‹</button>${yearPage} – ${yearPage + 11}<button class="ico" data-step="12" aria-label="Années suivantes">›</button></div>
-    <div class="ygrid">${Array.from({ length: 12 }, (_, i) => yearPage + i).map(y =>
-      `<button data-year="${y}" class="${y === year ? 'on ' : ''}${L.yearHasData(data, y) ? 'has' : ''}">${y}</button>`).join('')}</div>`;
+  const { at } = yearList(), c = L.colors(data);
+  const years = Array.from({ length: 12 }, (_, i) => at(yearPage + i)).filter(y => y <= 9999);
+  $('#yearpop').innerHTML = `<div class="yhead"><button class="ico" data-step="-12" aria-label="Années précédentes"${yearPage ? '' : ' disabled'}>‹</button>${years[0]} – ${years[years.length - 1]}<button class="ico" data-step="12" aria-label="Années suivantes"${years[years.length - 1] < 9999 ? '' : ' disabled'}>›</button></div>
+    <div class="ygrid">${years.map(y =>
+      `<button data-year="${y}" style="--c:${c[L.yearKey(y)]};--on:${L.inkOn(c[L.yearKey(y)])}" class="${y === year ? 'on ' : ''}${L.yearHasData(data, y) ? 'has' : ''}"${y === year ? ' aria-current="true"' : ''}>${y}</button>`).join('')}</div>`;
 }
 function toggleYears(open) {
   $('#yearpop').hidden = !open;
   $('#yearbtn').setAttribute('aria-expanded', open);
-  if (open) { yearPage = year - 4; renderYears(); }
+  if (open) { yearPage = Math.floor(yearList().index(year) / 12) * 12; renderYears(); }
 }
 
 document.addEventListener('click', e => {
@@ -118,7 +127,7 @@ document.addEventListener('click', e => {
   if (b && b.dataset.open) { year = Number(b.dataset.open.slice(0, 4)); data.settings.year = year; persist(); return go(Number(b.dataset.open.slice(5))); }
   if (e.target.closest('#yearbtn')) return toggleYears($('#yearpop').hidden);
   if (b && b.dataset.step) {
-    yearPage = Math.min(9988, Math.max(1000, yearPage + Number(b.dataset.step)));
+    yearPage = Math.max(0, yearPage + Number(b.dataset.step));
     return renderYears();
   }
   if (b && b.dataset.year) {
@@ -324,7 +333,7 @@ function renderSettings() {
   const row = k => `<div class="color"><label for="c-${k}">${COLOR_NAMES[k]}</label><button class="ico" data-reset="${k}" title="Couleur d'origine" aria-label="Couleur d'origine : ${COLOR_NAMES[k]}">${RESET}</button><input type="color" id="c-${k}"></div>`;
   $('#main').innerHTML = `<div class="page stack"><section class="panel"><h2>Compte Google</h2><div class="set" id="google"></div></section>
     <section class="panel"><h2>Couleurs<em><button class="btn" id="allcolors">Tout remettre d'origine</button></em></h2>
-    <div class="colors">${Object.keys(COLOR_NAMES).map(row).join('')}</div><p class="warn" id="cwarn" hidden></p></section>
+    <div class="colors">${Object.keys(COLOR_NAMES).map(row).join('')}</div><div class="years"><div><b>Années</b><button class="btn slim" id="yreset">Couleurs d'origine</button></div><p>9 couleurs, qui recommencent ensuite.</p><div class="yrow">${Array.from({ length: 9 }, (_, i) => new Date().getFullYear() + i).map(y => `<label>${y}<input type="color" id="c-${L.yearKey(y)}"></label>`).join('')}</div></div><p class="warn" id="cwarn" hidden></p></section>
     <section class="panel"><h2>Général</h2>
     <div class="set"><div><b><label for="cur">Devise</label></b><p>Change le symbole affiché, sans convertir les montants.</p></div><select id="cur">${L.CURRENCIES.map(c => `<option value="${c}"${c === data.settings.currency ? ' selected' : ''}>${CUR[c]}</option>`).join('')}</select></div>
     <div class="set"><div><b>Sauvegarde</b><p>Exporte tes données dans un fichier de temps en temps, pour en garder une copie à toi.</p></div><span><button class="btn" id="exp">Exporter</button><button class="btn" id="imp">Importer</button></span></div>
@@ -376,6 +385,7 @@ async function chooseData(here, there) {
 }
 
 function bindColors() {
+  const yearKeys = Object.keys(L.COLORS).filter(k => /^y\d$/.test(k));
   const refresh = () => {
     applyColors();
     const c = L.colors(data);
@@ -383,6 +393,8 @@ function bindColors() {
       $('#c-' + k).value = c[k];
       $(`[data-reset=${k}]`).disabled = !data.settings.colors[k];
     }
+    for (const k of yearKeys) $('#c-' + k).value = c[k];
+    $('#yreset').hidden = !yearKeys.some(k => data.settings.colors[k]);
     $('#allcolors').hidden = !Object.keys(data.settings.colors).length;
     const bad = ['side', 'top', 'bg', 'panel'].filter(k => L.contrast(c.text, c[k]) < 4.5);
     $('#cwarn').hidden = !bad.length;
@@ -398,6 +410,11 @@ function bindColors() {
     $('#c-' + k).onchange = persist;
     $(`[data-reset=${k}]`).onclick = () => { set(k, L.COLORS[k]); persist(); $('#c-' + k).focus(); };
   }
+  for (const k of yearKeys) {
+    $('#c-' + k).oninput = e => set(k, e.target.value);
+    $('#c-' + k).onchange = persist;
+  }
+  $('#yreset').onclick = () => change("Couleurs d'origine des années rétablies.", () => { for (const k of yearKeys) delete data.settings.colors[k]; });
   $('#allcolors').onclick = () => change("Couleurs d'origine rétablies.", () => { data.settings.colors = {}; });
   refresh();
 }
@@ -412,6 +429,10 @@ function openDialog(html, submit) {
   const f = d.querySelector('form');
   f.onsubmit = e => { e.preventDefault(); if (submit(f) !== false) d.close(); };
   d.querySelector('[data-cancel]').onclick = () => d.close();
+  // Clic à côté de la fenêtre : on ferme. Pas si le clic a commencé dedans (texte sélectionné à la souris).
+  let outside = false;
+  d.onpointerdown = e => { outside = e.target === d; };
+  d.onclick = e => { if (outside && e.target === d && !d.querySelector('[name=keep]')) d.close(); outside = false; };
   d.showModal();
   return f;
 }
@@ -426,23 +447,23 @@ function openForm(kind, id) {
   const sym = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol' }).formatToParts(0).find(p => p.type === 'currency').value;
   const title = op ? `Modifier « ${esc(op.name)} »` : KIND[kind].title;
   const f = openDialog(`<h2>${title}</h2>
-    <div class="field"><label for="fn">Nom</label><input type="text" id="fn" maxlength="60" autocomplete="off" value="${op ? esc(op.name) : ''}" placeholder="${KIND[op ? op.kind : kind].hint}"><div class="err" id="en" hidden>Donne un nom à cette opération.</div></div>
-    <div class="field"><label for="fa">Montant</label><div class="amount"><input type="text" id="fa" inputmode="decimal" autocomplete="off" value="${op ? (op.amount / 100).toFixed(2).replace('.', ',') : ''}" placeholder="0,00"><span>${esc(sym)}</span></div><div class="err" id="ea" hidden>Entre un montant supérieur à 0, par exemple 49,90.</div></div>
+    <div class="field"><label for="op-libelle">Libellé</label><input type="text" id="op-libelle" maxlength="60" autocomplete="off" ${NO_FILL} value="${op ? esc(op.name) : ''}" placeholder="${KIND[op ? op.kind : kind].hint}"><div class="err" id="en" hidden>Donne un libellé à cette opération.</div></div>
+    <div class="field"><label for="op-montant">Montant</label><div class="amount"><input type="text" id="op-montant" inputmode="decimal" autocomplete="off" ${NO_FILL} value="${op ? (op.amount / 100).toFixed(2).replace('.', ',') : ''}" placeholder="0,00"><span>${esc(sym)}</span></div><div class="err" id="ea" hidden>Entre un montant supérieur à 0, par exemple 49,90.</div></div>
     ${once ? `<fieldset><legend>Catégorie</legend><div class="trio">${['in', 'out', 'save'].map(n => opt('kind', n, KIND[n].one, '', op.kind === n)).join('')}</div></fieldset>` : ''}
-    ${when ? `<div class="field"><label for="fm">Mois prévu</label><div class="pair"><select id="fm">${MONTHS.map((m, i) => `<option value="${i + 1}"${i + 1 === Number(k.slice(5)) ? ' selected' : ''}>${m}</option>`).join('')}</select><select id="fy" aria-label="Année prévue">${Array.from({ length: 16 }, (_, i) => y0 + i).concat(Number(k.slice(0, 4)) > y0 + 15 ? [Number(k.slice(0, 4))] : []).map(y => `<option${y === Number(k.slice(0, 4)) ? ' selected' : ''}>${y}</option>`).join('')}</select></div></div>` : monthly ? `<p>Le changement s'applique à ${monthName(k)} et à tous les mois suivants.</p>` : `<fieldset><legend>Type</legend><div class="${kind === 'out' ? '' : 'duo'}">${opt('type', 'once', 'Ponctuelle', `En ${monthName(k)}`, kind !== 'save')}${opt('type', 'monthly', 'Mensuelle', `Dès ${monthName(k)}`, kind === 'save')}${kind === 'out' ? opt('type', 'plan', 'Dépense prévue', 'Pas encore faite, non déduite du solde', false) : ''}</div></fieldset>`}
+    ${when ? `<div class="field"><label for="op-mois">Mois prévu</label><div class="pair"><select id="op-mois">${MONTHS.map((m, i) => `<option value="${i + 1}"${i + 1 === Number(k.slice(5)) ? ' selected' : ''}>${m}</option>`).join('')}</select><select id="op-annee" aria-label="Année prévue">${Array.from({ length: 16 }, (_, i) => y0 + i).concat(Number(k.slice(0, 4)) > y0 + 15 ? [Number(k.slice(0, 4))] : []).map(y => `<option${y === Number(k.slice(0, 4)) ? ' selected' : ''}>${y}</option>`).join('')}</select></div></div>` : monthly ? `<p>Le changement s'applique à ${monthName(k)} et à tous les mois suivants.</p>` : `<fieldset><legend>Type</legend><div class="${kind === 'out' ? '' : 'duo'}">${opt('type', 'once', 'Ponctuelle', `En ${monthName(k)}`, kind !== 'save')}${opt('type', 'monthly', 'Mensuelle', `Dès ${monthName(k)}`, kind === 'save')}${kind === 'out' ? opt('type', 'plan', 'Dépense prévue', 'Pas encore faite, non déduite du solde', false) : ''}</div></fieldset>`}
     <div class="end"><button type="button" class="btn" data-cancel>Annuler</button><button class="btn go">${op ? 'Enregistrer' : 'Ajouter'}</button></div>`, f => {
-    const name = f.querySelector('#fn').value.trim(), amount = L.parseAmount(f.querySelector('#fa').value);
+    const name = f.querySelector('#op-libelle').value.trim(), amount = L.parseAmount(f.querySelector('#op-montant').value);
     f.querySelector('#en').hidden = !!name; f.querySelector('#ea').hidden = amount !== null;
-    if (!name) { f.querySelector('#fn').focus(); return false; }
-    if (amount === null) { f.querySelector('#fa').focus(); return false; }
+    if (!name) { f.querySelector('#op-libelle').focus(); return false; }
+    if (amount === null) { f.querySelector('#op-montant').focus(); return false; }
     const v = n => (f.querySelector(`[name=${n}]:checked`) || {}).value;
-    const start = when ? L.ym(Number(f.querySelector('#fy').value), Number(f.querySelector('#fm').value)) : k;
+    const start = when ? L.ym(Number(f.querySelector('#op-annee').value), Number(f.querySelector('#op-mois').value)) : k;
     if (plan) change(`« ${name} » modifié.`, () => L.edit(data, id, k, { name, amount, start }));
     else if (kind === 'plan' || v('type') === 'plan') change(`« ${name} » ajouté aux dépenses prévues.`, () => L.add(data, { kind: 'plan', type: 'once', name, amount, key: start }));
     else if (op) change(`« ${name} » modifié.`, () => L.edit(data, id, k, { name, amount, kind: v('kind'), type: v('type') }));
     else change(`« ${name} » ajouté.`, () => L.add(data, { kind, type: v('type'), name, amount, key: k }));
   });
-  f.querySelector('#fn').focus();
+  f.querySelector('#op-libelle').focus();
 }
 
 function askDelete(id) {
