@@ -154,6 +154,22 @@ h2.sec { margin: 0; padding: 16px 24px; font-size: 18px; border-bottom: 1px soli
 .warn { margin: 0; padding: 12px 24px; border-top: 1px solid var(--line); color: var(--bad); }
 .ic { fill: var(--icon); } .ic-line { stroke: var(--side); }
 
+.sub { margin: 0; padding: 10px 16px 8px 24px; display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); color: var(--ink2); font-size: 14px; }
+.op.planned { border-top: 1px dashed var(--line); }
+.op.planned > .num { color: var(--ink2); }
+
+/* Montants réels */
+#reallist { list-style: none; margin: 6px 0 0; padding: 0; max-height: 186px; overflow-y: auto; }
+#reallist li { display: flex; align-items: center; justify-content: space-between; padding: 1px 0 1px 12px; }
+#reallist li + li { border-top: 1px solid var(--line); }
+#reals > .realrow { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
+.realrow .btn { height: 42px; }
+.realrow input { width: 100%; height: 42px; border-radius: 10px; background: var(--bg); border: 1px solid var(--edge); padding: 0 12px; }
+#realsum { margin-top: 8px; font-size: 15px; } #realsum b { color: var(--ink); }
+.op small.real { color: var(--ink2); }
+.op .mini { display: block; height: 4px; max-width: 200px; margin-top: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.op .mini s { display: block; height: 100%; background: var(--out); } .op .mini.in s { background: var(--in); } .op .mini.save s { background: var(--save); }
+
 /* Prévisionnel */
 .hatch, .bar u s { background: repeating-linear-gradient(135deg, var(--panel) 0 2px, transparent 2px 5px); }
 .legend i.hatch { background: repeating-linear-gradient(135deg, var(--ink2) 0 2px, transparent 2px 5px); }
@@ -175,7 +191,6 @@ td small { display: block; color: var(--ink3); font-size: 13px; font-weight: 500
 .plans td { vertical-align: top; } .plans tbody tr, .plans tbody tr:hover { cursor: default; background: none; }
 .plans th:nth-child(5), .plans td:nth-child(5) { text-align: left; }
 .plans td strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
-.plans td:first-child button { text-align: left; color: var(--ink3); font-size: 14px; font-weight: 500; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; }
 .plans td:last-child { white-space: nowrap; padding-top: 4px; padding-left: 0; }
 .btn.slim { height: 32px; padding: 0 12px; font-size: 14px; border-radius: 8px; }
 .plans .btn.slim { margin-right: 4px; }
@@ -184,9 +199,6 @@ td small { display: block; color: var(--ink3); font-size: 13px; font-weight: 500
 .compare { padding: 18px 24px 22px; display: grid; gap: 16px; }
 .compare u { height: 14px; }
 .compare .bar.plan u { background: var(--plan); } .compare .bar.rest u { background: var(--ink3); } .compare .bar.save u { background: var(--save); }
-.pair { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
-.pair select:first-child:has(+ [hidden]) { grid-column: 1 / -1; }
-.pair select { width: 100%; }
 
 /* Fenêtre d'ajout */
 dialog { width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--float); color: var(--ink); box-shadow: 0 24px 64px #000a; }
@@ -222,7 +234,7 @@ fieldset > div.trio { grid-template-columns: repeat(3, 1fr); }
 * { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 #menu, #shade { display: none; }
 
-@media (max-width: 1500px) { .cols { gap: 16px; } .op { padding-left: 16px; } .panel > h2 { padding: 14px 16px; } }
+@media (max-width: 1500px) { .cols { gap: 16px; } .op, .sub { padding-left: 16px; } .panel > h2 { padding: 14px 16px; } }
 @media (max-width: 1350px) { .cols.two { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1150px) {
   .kpis { grid-template-columns: repeat(6, 1fr); }
@@ -267,7 +279,9 @@ fieldset > div.trio { grid-template-columns: repeat(3, 1fr); }
   .set { flex-direction: column; align-items: stretch; gap: 12px; padding: 16px; } .set > span .btn { flex: 1; } .set .btn { justify-content: center; }
   .colors { grid-template-columns: 1fr; padding: 8px 16px; }
   .note { grid-template-columns: 1fr; gap: 10px; padding: 18px 16px; }
-  dialog form { padding: 18px; }
+  dialog form { padding: 16px; gap: 12px; } dialog h2 { font-size: 19px; }
+  dialog .field { gap: 4px; } dialog fieldset > div { gap: 6px; margin-top: 4px; }
+  dialog .opt { padding: 6px 12px; line-height: 1.3; }
   #toast { left: 14px; right: 14px; bottom: 14px; transform: none; justify-content: space-between; }
 }
 @media (prefers-reduced-motion: reduce) { #sidebar { transition: none; } }

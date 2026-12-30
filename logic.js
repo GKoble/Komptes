@@ -41,12 +41,23 @@
     return ym(Math.floor(t / 12), (t % 12) + 1);
   }
   let seq = 0;
-  const newId = () => Date.now().toString(36) + '-' + (seq++).toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  const newId = () => Date.now().toString(36) + '-' + (seq++).toString(36).padStart(4, '0') + '-' + Math.random().toString(36).slice(2, 8);
 
   const empty = () => ({ app: 'komptes', format: 1, settings: { currency: 'EUR', year: null, colors: {} }, items: [] });
 
   const goodName = n => typeof n === 'string' && n.trim() !== '';
   const goodAmount = a => Number.isInteger(a) && a > 0 && a <= MAX;
+
+  // Montants réels d'une opération prévisionnelle, mois par mois : { mois: [{ id, amount }] }, dans l'ordre de saisie.
+  function realOf(i) {
+    const real = {};
+    if (i.kind === 'plan') return {};
+    for (const k of Object.keys(i.real || {}).filter(k => YM.test(k) && Array.isArray(i.real[k])).sort()) {
+      const list = i.real[k].filter(e => e && typeof e.id === 'string' && goodAmount(e.amount)).map(e => ({ id: e.id, amount: e.amount }));
+      if (list.length) real[k] = list.sort((a, b) => a.id < b.id ? -1 : 1);
+    }
+    return Object.keys(real).length ? { real } : {};
+  }
 
   function normalize(d) {
     if (!d || typeof d !== 'object' || d.app !== 'komptes' || !Array.isArray(d.items)) throw new Error('format inconnu');
@@ -69,10 +80,11 @@
         end: YM.test(i.end) ? i.end : null,
         skip: (Array.isArray(i.skip) ? i.skip : []).filter(k => YM.test(k)),
         overrides,
+        ...realOf(i),
         // Montant estimé, signalé comme tel dans les bilans. Absent quand ce n'est pas le cas.
         ...(i.forecast === true && i.kind !== 'plan' ? { forecast: true } : {}),
-        // Dépense prévue sans mois précis ; « start » n'est alors que le mois de sa création.
-        ...(i.anytime === true && i.kind === 'plan' ? { anytime: true } : {})
+        // Une dépense prévue n'a pas de mois ; « start » n'est que celui de sa création.
+        ...(i.kind === 'plan' ? { anytime: true } : {})
       });
     }
     return out;
@@ -95,30 +107,39 @@
     return key >= i.start && (!i.end || key <= i.end) && !i.skip.includes(key);
   }
 
+  // Valeur d'une opération pour un mois. Prévisionnelle, elle garde le montant prévu tant que la somme
+  // des montants réels ne le dépasse pas. « left » est la part encore estimée.
+  function valueAt(i, key) {
+    const o = i.overrides[key], planned = o ? o.amount : i.amount;
+    const real = (i.forecast && i.real && i.real[key]) || [], spent = real.reduce((s, e) => s + e.amount, 0);
+    const amount = i.forecast ? Math.max(planned, spent) : planned;
+    return { name: o ? o.name : i.name, planned, real, spent, amount, left: i.forecast ? amount - spent : 0 };
+  }
+
   function month(data, key) {
-    const ops = data.items.filter(i => i.kind !== 'plan' && occurs(i, key)).map(i => {
-      const o = i.overrides[key];
-      return { id: i.id, kind: i.kind, type: i.type, name: o ? o.name : i.name, amount: o ? o.amount : i.amount, forecast: i.forecast === true };
-    }).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'fr'));
-    const sum = f => ops.filter(f).reduce((s, o) => s + o.amount, 0);
+    const ops = data.items.filter(i => i.kind !== 'plan' && occurs(i, key))
+      .map(i => ({ id: i.id, kind: i.kind, type: i.type, forecast: i.forecast === true, ...valueAt(i, key) }))
+      .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'fr'));
+    const sum = (f, field = 'amount') => ops.filter(f).reduce((s, o) => s + o[field], 0);
     const income = sum(o => o.kind === 'in'), expense = sum(o => o.kind === 'out');
     const saved = sum(o => o.kind === 'save');
-    // Part prévisionnelle, déjà comprise dans chaque total.
-    const [fIn, fOut, fSave] = ['in', 'out', 'save'].map(k => sum(o => o.kind === k && o.forecast));
-    const forecast = { in: fIn, out: fOut, save: fSave, balance: fIn - fOut - fSave, any: ops.some(o => o.forecast) };
+    // Part encore estimée, déjà comprise dans chaque total.
+    const [fIn, fOut, fSave] = ['in', 'out', 'save'].map(k => sum(o => o.kind === k, 'left'));
+    const forecast = { in: fIn, out: fOut, save: fSave, balance: fIn - fOut - fSave, any: ops.some(o => o.left) };
     // Le solde est ce qui reste une fois les sorties payées et l'épargne mise de côté.
     return { key, ops, income, expense, saved, forecast, balance: income - expense - saved };
   }
 
   // Tout ce qui a été mis de côté depuis le début, jusqu'au mois donné inclus.
   function savedTotal(data, key, onlyForecast = false) {
+    const field = onlyForecast ? 'left' : 'amount';
     let total = 0;
     for (const i of data.items) {
       if (i.kind !== 'save' || (onlyForecast && !i.forecast)) continue;
-      if (i.type === 'once') { if (i.start <= key) total += i.amount; continue; }
+      if (i.type === 'once') { if (i.start <= key) total += valueAt(i, i.start)[field]; continue; }
       const last = i.end && i.end < key ? i.end : key;
       for (let k = i.start; k <= last; k = shift(k, 1))
-        if (occurs(i, k)) total += i.overrides[k] ? i.overrides[k].amount : i.amount;
+        if (occurs(i, k)) total += valueAt(i, k)[field];
     }
     return total;
   }
@@ -131,7 +152,7 @@
       const k = o.name.toLocaleLowerCase('fr');
       if (!map.has(k)) map.set(k, { name: o.name, amount: 0, forecast: 0 });
       map.get(k).amount += o.amount;
-      if (o.forecast) map.get(k).forecast += o.amount;
+      map.get(k).forecast += o.left;
     }
     return [...map.values()].sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'fr'));
   }
@@ -156,66 +177,45 @@
     return { months, income, expense, saved, forecast, savedBefore: before, savedTotal: savedRunning, balance: income - expense - saved, active, ops: months.flatMap(m => m.ops) };
   }
 
-  // Dépenses prévues, avec une estimation de faisabilité. On les prend mois par mois, de la moins
-  // chère à la plus chère : chacune puise d'abord dans le reste du mois, puis dans l'épargne, et
-  // ce qu'elle utilise n'est plus disponible pour les suivantes.
-  // Celles sans mois précis passent en dernier : on cherche le premier mois possible à partir de « now ».
-  function plans(data, now = ym(new Date().getFullYear(), new Date().getMonth() + 1)) {
-    const items = data.items.filter(i => i.kind === 'plan')
-      .sort((a, b) => !!a.anytime - !!b.anytime || (a.anytime ? 0 : a.start.localeCompare(b.start)) || a.amount - b.amount || a.name.localeCompare(b.name, 'fr'));
+  // Dépenses prévues, avec une estimation de faisabilité à partir du mois donné, de la moins chère
+  // à la plus chère : chacune puise d'abord dans le reste du mois, puis dans l'épargne, et ce
+  // qu'elle utilise n'est plus disponible pour les suivantes. On cherche le premier mois possible.
+  function plans(data, from = ym(new Date().getFullYear(), new Date().getMonth() + 1)) {
     const usedRest = {};
     let usedSavings = 0;
     const means = key => ({
       rest: month(data, key).balance - (usedRest[key] || 0),
       savings: savedTotal(data, key) - usedSavings
     });
-    const enough = (m, amount) => m.rest >= amount || m.rest + m.savings >= amount;
-    const list = items.map(i => {
-      if (i.anytime) {
-        const here = means(now);
-        const p = { id: i.id, name: i.name, amount: i.amount, key: null, ...here, fromSavings: 0, missing: 0, possible: null };
-        for (let n = 0, k = now; n <= 60 && !p.possible; n++, k = shift(k, 1)) if (enough(means(k), i.amount)) p.possible = k;
+    const list = data.items.filter(i => i.kind === 'plan')
+      .sort((a, b) => a.amount - b.amount || a.name.localeCompare(b.name, 'fr'))
+      .map(i => {
+        const here = means(from);
+        const p = { id: i.id, name: i.name, amount: i.amount, ...here, fromSavings: 0, missing: 0, possible: null };
+        for (let n = 0, k = from; n <= 60 && !p.possible; n++, k = shift(k, 1)) {
+          const m = means(k);
+          if (m.rest >= i.amount || m.rest + m.savings >= i.amount) p.possible = k;
+        }
         if (!p.possible) return { ...p, status: 'no', missing: i.amount - here.rest - here.savings };
-        const { rest } = means(p.possible), fromRest = Math.min(i.amount, Math.max(0, rest));
+        const fromRest = Math.min(i.amount, Math.max(0, means(p.possible).rest));
         p.fromSavings = i.amount - fromRest;
         usedRest[p.possible] = (usedRest[p.possible] || 0) + fromRest;
         usedSavings += p.fromSavings;
-        return { ...p, status: p.possible !== now ? 'later' : p.fromSavings ? 'savings' : 'rest' };
-      }
-      const { rest, savings } = means(i.start);
-      const p = { id: i.id, name: i.name, amount: i.amount, key: i.start, rest, savings, fromSavings: 0, missing: 0, possible: null };
-      if (rest + savings < i.amount && rest < i.amount) {
-        p.status = 'no';
-        p.missing = i.amount - rest - savings;
-        for (let n = 1, k = shift(i.start, 1); n <= 60 && !p.possible; n++, k = shift(k, 1)) {
-          const m = means(k);
-          if (enough(m, i.amount)) p.possible = k;
-        }
-        return p;
-      }
-      p.status = rest >= i.amount ? 'rest' : 'savings';
-      const fromRest = Math.min(i.amount, Math.max(0, rest));
-      p.fromSavings = i.amount - fromRest;
-      usedRest[i.start] = (usedRest[i.start] || 0) + fromRest;
-      usedSavings += p.fromSavings;
-      return p;
-    });
-    const keys = [...new Set(items.map(i => i.anytime ? now : i.start))].sort();
-    const last = keys[keys.length - 1] || null;
+        return { ...p, status: p.possible !== from ? 'later' : p.fromSavings ? 'savings' : 'rest' };
+      });
     const total = list.reduce((s, p) => s + p.amount, 0);
-    const rest = keys.reduce((s, k) => s + month(data, k).balance, 0);
-    const savings = last ? savedTotal(data, last) : 0;
-    const feasible = list.filter(p => p.status === 'rest' || p.status === 'savings');
-    return { list, keys, last, total, rest, savings, margin: rest + savings - total,
+    const rest = month(data, from).balance, savings = savedTotal(data, from);
+    const feasible = list.filter(p => p.possible === from);
+    return { list, from, total, rest, savings, margin: rest + savings - total,
       feasible: feasible.length, feasibleAmount: feasible.reduce((s, p) => s + p.amount, 0) };
   }
 
-  // La dépense prévue est faite : elle devient une sortie ponctuelle de son mois, ou de « now » si elle n'en a pas.
-  function done(data, id, now) {
+  // La dépense prévue est faite : elle devient une sortie ponctuelle du mois donné.
+  function done(data, id, key) {
     const it = data.items.find(i => i.id === id && i.kind === 'plan');
     if (!it) return;
     it.kind = 'out';
-    if (it.anytime) it.start = now;
+    it.start = key;
     delete it.anytime;
   }
 
@@ -225,36 +225,52 @@
     if (forecast && item.kind !== 'plan') item.forecast = true; else delete item.forecast;
   }
 
-  function add(data, { kind, type, name, amount, key, forecast = false, anytime = false }) {
+  function add(data, { kind, type, name, amount, key, forecast = false }) {
     const id = newId();
     data.items.push({ id, group: id, kind, type, name: name.trim(), amount, start: key, end: null, skip: [], overrides: {} });
     mark(data.items[data.items.length - 1], forecast);
-    if (anytime && kind === 'plan') data.items[data.items.length - 1].anytime = true;
+    if (kind === 'plan') data.items[data.items.length - 1].anytime = true;
     return id;
   }
 
   const from = (obj, test) => Object.fromEntries(Object.entries(obj).filter(([k]) => test(k)));
 
   // Une opération mensuelle modifiée change pour le mois donné et tous les suivants.
-  function edit(data, id, key, { name, amount, kind, type, start, forecast, anytime }) {
+  function edit(data, id, key, { name, amount, kind, type, forecast }) {
     const it = data.items.find(i => i.id === id);
     if (!it) return;
     name = name.trim();
     if (it.type === 'once') {
-      Object.assign(it, { name, amount, kind: kind || it.kind, type: type || it.type, start: start || it.start });
+      Object.assign(it, { name, amount, kind: kind || it.kind, type: type || it.type });
       mark(it, forecast);
-      if (anytime && it.kind === 'plan') it.anytime = true; else if (anytime === false) delete it.anytime;
       return;
     }
+    const cut = test => it.real ? { real: from(it.real, test) } : {};
     for (const g of data.items)
       if (g.group === it.group && g.start >= key) { Object.assign(g, { name, amount, overrides: {} }); mark(g, forecast); }
     if (it.start < key) {
-      data.items.push({ ...it, id: newId(), name, amount, start: key, skip: it.skip.filter(k => k >= key), overrides: {} });
+      data.items.push({ ...it, id: newId(), name, amount, start: key, skip: it.skip.filter(k => k >= key), overrides: {}, ...cut(k => k >= key) });
       mark(data.items[data.items.length - 1], forecast);
       it.end = shift(key, -1);
       it.skip = it.skip.filter(k => k < key);
       it.overrides = from(it.overrides, k => k < key);
+      Object.assign(it, cut(k => k < key));
     }
+  }
+
+  // Montants réels saisis pour un mois.
+  function addReal(data, id, key, amount) {
+    const it = data.items.find(i => i.id === id);
+    if (!it || it.kind === 'plan') return;
+    it.real = it.real || {};
+    (it.real[key] = it.real[key] || []).push({ id: newId(), amount });
+  }
+  function removeReal(data, id, key, realId) {
+    const it = data.items.find(i => i.id === id);
+    if (!it || !it.real || !it.real[key]) return;
+    it.real[key] = it.real[key].filter(e => e.id !== realId);
+    if (!it.real[key].length) delete it.real[key];
+    if (!Object.keys(it.real).length) delete it.real;
   }
 
   // Montant précédent d'une opération mensuelle, s'il change ce mois-ci ; sinon null.
@@ -276,13 +292,14 @@
     const it = data.items.find(i => i.id === id);
     if (!it) return;
     if (it.type === 'once') { data.items = data.items.filter(i => i !== it); return; }
-    if (scope === 'one') { it.skip.push(key); delete it.overrides[key]; return; }
+    if (scope === 'one') { it.skip.push(key); delete it.overrides[key]; if (it.real) delete it.real[key]; return; }
     if (scope === 'all') { data.items = data.items.filter(i => i.group !== it.group); return; }
     data.items = data.items.filter(i => i.group !== it.group || i.start < key);
     if (it.start < key) {
       it.end = shift(key, -1);
       it.skip = it.skip.filter(k => k < key);
       it.overrides = from(it.overrides, k => k < key);
+      if (it.real) it.real = from(it.real, k => k < key);
     }
   }
 
@@ -299,5 +316,5 @@
     return out;
   }
 
-  return { yearKey, pastYears, ym, shift, empty, normalize, parseAmount, month, savedTotal, plans, done, byName, year, add, edit, previousAmount, remove, yearHasData, CURRENCIES, COLORS, colors, contrast, inkOn, luminance };
+  return { yearKey, pastYears, ym, shift, empty, normalize, parseAmount, month, savedTotal, plans, done, byName, year, add, edit, addReal, removeReal, previousAmount, remove, yearHasData, CURRENCIES, COLORS, colors, contrast, inkOn, luminance };
 });

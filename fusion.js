@@ -48,6 +48,25 @@
     return out;
   }
 
+  // Montants réels vus comme une table { "mois/identifiant": montant }, et retour.
+  const flat = real => Object.fromEntries(Object.entries(real || {}).flatMap(([k, list]) => list.map(e => [k + '/' + e.id, e.amount])));
+  function withReal(item, table) {
+    const { real, ...rest } = item, out = {};
+    for (const p of Object.keys(table).sort()) {
+      const k = p.slice(0, 7);
+      (out[k] = out[k] || []).push({ id: p.slice(8), amount: table[p] });
+    }
+    return itemText(L.normalize(wrap([Object.keys(out).length ? { ...rest, real: out } : rest])).items[0]);
+  }
+
+  // Même opération changée des deux côtés : les montants réels ajoutés de chaque côté sont tous gardés.
+  // Pour le reste (nom, montant prévu…), la modification d'ici l'emporte si elle existe.
+  function mergeItem(base, local, remote) {
+    const [b, l, r] = [base, local, remote].map(x => JSON.parse(x)), bare = i => withReal(i, {});
+    const keep = bare(l) !== bare(b) ? l : r;
+    return withReal(keep, apply(flat(r.real), diff(flat(b.real), flat(l.real))));
+  }
+
   // Deux appareils hors ligne ont pu changer la même opération mensuelle à des mois différents :
   // chaque montant s'arrête alors quand le suivant commence, pour ne rien compter deux fois.
   function repair(map) {
@@ -58,23 +77,31 @@
       if (i.type === 'monthly') (groups[i.group] = groups[i.group] || []).push([k, i]);
     }
     for (const g of Object.values(groups)) {
+      const table = Object.assign({}, ...g.map(([, i]) => flat(i.real)));
       g.sort(([a, x], [b, y]) => x.start.localeCompare(y.start) || (a < b ? -1 : 1));
       for (let n = 0; n < g.length - 1; n++) {
         const [k, i] = g[n], next = g[n + 1][1].start;
         if (i.start === next) delete out[k];
         else if (!i.end || i.end >= next) out[k] = itemText({ ...i, end: L.shift(next, -1) });
       }
+      // Chaque montant réel va à l'opération qui couvre son mois.
+      if (g.length > 1 && Object.keys(table).length) {
+        const left = g.filter(([k]) => out[k]).map(([k]) => [k, JSON.parse(out[k])]);
+        for (const [k, i] of left) out[k] = withReal(i, Object.fromEntries(Object.entries(table).filter(([p]) => {
+          const m = p.slice(0, 7);
+          return (left.find(([, x]) => m >= x.start && (!x.end || m <= x.end)) || [])[0] === k;
+        })));
+      }
     }
     return out;
   }
 
   // base : dernier état commun. Ce qui a changé ici depuis s'ajoute à ce qui a changé ailleurs.
-  // Même opération changée des deux côtés : la modification d'ici l'emporte ; une modification
-  // l'emporte toujours sur une suppression.
+  // Une modification l'emporte toujours sur une suppression.
   function merge(base, local, remote) {
     const out = { ...remote };
     for (const [k, v] of Object.entries(diff(base, local))) {
-      if (v !== null) out[k] = v;
+      if (v !== null) out[k] = k !== SETTINGS && base[k] && remote[k] && remote[k] !== base[k] ? mergeItem(base[k], v, remote[k]) : v;
       else if (remote[k] === base[k]) delete out[k];
     }
     return repair(out);

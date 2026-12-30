@@ -1,6 +1,35 @@
 // Versions du logiciel, de la plus récente à la plus ancienne.
-// Numéro X.Y : X = version majeure, Y = version mineure de correctifs.
+// Numéro X.Y : X = version majeure, Y = version mineure. Chaque mise à jour augmente Y (0.11, 0.12…) ;
+// X ne change que sur demande. Une entrée = version, date, titre court, puis une phrase simple par changement.
 window.PATCH_NOTES = [
+  {
+    version: '0.11',
+    date: '30 décembre 2026',
+    title: 'Montants réels',
+    notes: [
+      "Dans une opération prévisionnelle, le crayon permet d'ajouter un ou plusieurs montants réels pour le mois affiché.",
+      'Leur somme remplace le montant prévu seulement si elle le dépasse. Le montant prévu reste affiché.',
+      'Dans les bilans, seule la partie pas encore réelle est signalée comme prévisionnelle.'
+    ]
+  },
+  {
+    version: '0.10',
+    date: '30 décembre 2026',
+    title: 'Dépenses prévues dans tous les mois',
+    notes: [
+      "Les dépenses prévues n'ont plus de mois. Elles s'affichent avec les sorties du mois en cours et de tous les mois à venir.",
+      'Chaque mois indique si la dépense y est faisable. Elle ne compte pas dans le solde tant qu’elle n’est pas faite.',
+      "Dans un mois, le bouton « C'est fait » (coche) l'ajoute aux sorties de ce mois."
+    ]
+  },
+  {
+    version: '0.9',
+    date: '30 décembre 2026',
+    title: 'Prévisionnel pour les opérations ponctuelles',
+    notes: [
+      'La case « Prévisionnelle » est aussi disponible pour les entrées et sorties ponctuelles.'
+    ]
+  },
   {
     version: '0.8',
     date: '30 décembre 2026',

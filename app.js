@@ -124,7 +124,6 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (e.target.closest('#menu')) return toggleMenu(!$('#sidebar').classList.contains('open'));
   if (e.target.id === 'shade') return toggleMenu(false);
-  if (b && b.dataset.open) { year = Number(b.dataset.open.slice(0, 4)); data.settings.year = year; persist(); return go(Number(b.dataset.open.slice(5))); }
   if (e.target.closest('#yearbtn')) return toggleYears($('#yearpop').hidden);
   if (b && b.dataset.step) {
     yearPage = Math.max(0, yearPage + Number(b.dataset.step));
@@ -184,18 +183,19 @@ function renderMonth() {
     const was = L.previousAmount(data, o.id, k);
     return was === null ? '' : `<small class="was">Montant modifié ce mois-ci, avant : ${fmt(was)}</small>`;
   };
+  // Les dépenses prévues s'affichent avec les sorties du mois en cours et des mois à venir, sans être comptées.
+  const planned = k >= thisMonth() ? L.plans(data, k).list : [];
+  const plannedRows = planned.length ? `<p class="sub">Dépenses prévues, pas comptées dans le total<span class="num">${fmt(planned.reduce((s, p) => s + p.amount, 0))}</span></p>${planned.map(p => `
+      <div class="op planned"><div><strong title="${esc(p.name)}">${esc(p.name)}</strong>${verdict(p, true)}</div><span class="num">${fmt(p.amount)}</span>${planButtons(p)}</div>`).join('')}` : '';
   const list = (kind, title, none, addLabel) => {
     const ops = m.ops.filter(o => o.kind === kind);
     return `<section class="panel"><h2><i class="${kind}"></i>${title}<em class="num">${fmt({ in: m.income, out: m.expense, save: m.saved }[kind])}</em></h2>${ops.length ? ops.map(o => `
-      <div class="op"><div><strong title="${esc(o.name)}">${esc(o.name)}</strong><small>${o.type === 'once' ? 'Ponctuelle' : 'Mensuelle'}${o.forecast ? '<span class="chip">Prévisionnelle</span>' : ''}</small>${changed(o)}</div>
+      <div class="op"><div><strong title="${esc(o.name)}">${esc(o.name)}</strong><small>${o.type === 'once' ? 'Ponctuelle' : 'Mensuelle'}${o.forecast ? '<span class="chip">Prévisionnelle</span>' : ''}</small>${o.spent ? `<small class="real">${fmt(o.spent)} ${REAL[o.kind].done} sur ${fmt(o.planned)} prévus</small><u class="mini ${o.kind}"><s style="width:${Math.min(100, o.spent / o.planned * 100)}%"></s></u>` : ''}${changed(o)}</div>
       <span class="num">${fmt(o.amount)}</span>
       <button class="ico" data-edit="${o.id}" title="Modifier" aria-label="Modifier ${esc(o.name)}">${EDIT}</button><button class="ico" data-del="${o.id}" title="Supprimer" aria-label="Supprimer ${esc(o.name)}">${BIN}</button></div>`).join('')
-      : `<div class="empty"><p>${none}</p><button class="btn" data-add="${kind}">${addLabel}</button></div>`}</section>`;
+      : `<div class="empty"><p>${none}</p><button class="btn" data-add="${kind}">${addLabel}</button></div>`}${kind === 'out' ? plannedRows : ''}</section>`;
   };
   const parts = split(m.ops, m.expense, 'Répartition des sorties', m.income && m.expense ? pct(m.expense, m.income) + ' des entrées' : '');
-  const planned = L.plans(data).list.filter(p => p.key === k);
-  const plannedPanel = `<section class="panel"><h2><i class="plan"></i>Dépenses prévues<em class="num">${fmt(planned.reduce((s, p) => s + p.amount, 0))}</em></h2>${planned.map(p => `
-      <div class="op"><div><strong title="${esc(p.name)}">${esc(p.name)}</strong>${verdict(p)}</div><span class="num">${fmt(p.amount)}</span>${planButtons(p)}</div>`).join('')}</section>`;
   $('#main').innerHTML = `<div class="wrap">
     <div class="kpis">
       <div><span>Solde du mois</span><b class="${neg(m.balance)}">${signed(m.balance)}</b><small>${vs(m.balance, prev.balance)}</small>${estBalance(m)}</div>
@@ -209,20 +209,21 @@ function renderMonth() {
       ${list('out', "Sorties d'argent", 'Aucune sortie ce mois-ci.', 'Ajouter une sortie')}
       ${list('save', 'Épargne', 'Aucune épargne ce mois-ci.', 'Ajouter une épargne')}
     </div>
-    ${planned.length ? `<div class="cols two">${parts}${plannedPanel}</div>` : parts}</div>`;
+    ${parts}</div>`;
 }
 
 const planButtons = (p, text) => `<button class="${text ? 'btn slim' : 'ico'}" data-done="${p.id}" title="C'est fait : ajouter aux sorties" aria-label="C'est fait : ajouter ${esc(p.name)} aux sorties">${text ? "C'est fait" : CHECK}</button><button class="ico" data-edit="${p.id}" title="Modifier" aria-label="Modifier ${esc(p.name)}">${EDIT}</button><button class="ico" data-del="${p.id}" title="Supprimer" aria-label="Supprimer ${esc(p.name)}">${BIN}</button>`;
 
-function verdict(p) {
-  const now = p.key ? 'Faisable' : 'Faisable dès maintenant';
-  const [icon, text, more] = {
-    later: [ALERT, `Possible en ${p.possible ? monthName(p.possible) : ''} à ce rythme`, 'Pas encore faisable ce mois-ci'],
-    rest: [CHECK, `${now} avec le reste du mois`],
-    savings: [ALERT, `${now} en prenant ${fmt(p.fromSavings)} sur l'épargne`],
-    no: [CROSS, `Pas faisable, il manque ${fmt(p.missing)}`, p.possible ? `Possible en ${monthName(p.possible)} à ce rythme` : '']
+// short : version courte, pour la liste d'un mois.
+function verdict(p, short) {
+  const possible = p.possible ? monthName(p.possible) : '';
+  const [icon, long, brief] = {
+    rest: [CHECK, 'Faisable ce mois-ci avec le reste du mois', 'Faisable ce mois-ci'],
+    savings: [ALERT, `Faisable ce mois-ci en prenant ${fmt(p.fromSavings)} sur l'épargne`, "Faisable avec l'épargne"],
+    later: [ALERT, `Possible en ${possible} à ce rythme`, `Possible en ${possible}`],
+    no: [CROSS, `Pas faisable, il manque ${fmt(p.missing)}`, `Il manque ${fmt(p.missing)}`]
   }[p.status];
-  return `<div class="verdict v-${p.status}">${icon}<span>${text}${more ? `<small>${more}</small>` : ''}</span></div>`;
+  return `<div class="verdict v-${p.status}">${icon}<span>${short ? brief : long}</span></div>`;
 }
 
 function renderPlans() {
@@ -230,34 +231,36 @@ function renderPlans() {
   $('#title').textContent = 'Dépenses prévues';
   $('#actions').innerHTML = `<button class="btn" data-add="plan"><i class="plan"></i><span><span class="long">Ajouter une </span><span class="cap">dépense prévue</span></span></button>`;
   if (!p.list.length) {
-    $('#main').innerHTML = `<div class="wrap"><section class="panel empty"><p>Aucune dépense prévue. Ajoute ce que tu aimerais acheter : Komptes compare le prix à ton épargne et à ce qu'il te reste ce mois-là.</p><button class="btn go" data-add="plan">Ajouter une dépense prévue</button></section></div>`;
+    $('#main').innerHTML = `<div class="wrap"><section class="panel empty"><p>Aucune dépense prévue. Ajoute ce que tu aimerais acheter : Komptes compare le prix à ton épargne et à ce qu'il te reste dans le mois.</p><button class="btn go" data-add="plan">Ajouter une dépense prévue</button></section></div>`;
     return;
   }
-  const n = p.list.length, max = Math.max(p.total, p.rest, p.savings, 1), one = p.keys.length === 1;
-  const restLabel = one ? `Reste de ${monthName(p.keys[0])}` : 'Reste des mois concernés';
+  const n = p.list.length, max = Math.max(p.total, p.rest, p.savings, 1), restLabel = `Reste de ${monthName(p.from)}`;
   const bar = (cls, name, v) => `<div class="bar ${cls}"><div><span>${name}</span><span class="num">${fmt(v)}</span></div><u style="width:${Math.max(0, v) / max * 100}%"></u></div>`;
   $('#main').innerHTML = `<div class="wrap">
     <div class="kpis">
       <div><span><i class="plan"></i>Total prévu</span><b>${fmt(p.total)}</b><small>${n} dépense${n > 1 ? 's' : ''} prévue${n > 1 ? 's' : ''}</small></div>
       <div><span>Faisables</span><b>${p.feasible} sur ${n}</b><small>${p.feasible ? `Pour ${fmt(p.feasibleAmount)}` : '&nbsp;'}</small></div>
       <div><span>${restLabel}</span><b class="${neg(p.rest)}">${fmt(p.rest)}</b><small>Après sorties et épargne</small></div>
-      <div><span><i class="save"></i>Total épargné</span><b>${fmt(p.savings)}</b><small>Jusqu'à fin ${monthName(p.last)}</small></div>
+      <div><span><i class="save"></i>Total épargné</span><b>${fmt(p.savings)}</b><small>Jusqu'à fin ${monthName(p.from)}</small></div>
       <div><span>Marge après achats</span><b class="${neg(p.margin)}">${signed(p.margin)}</b><small>Reste + épargne − total prévu</small></div>
     </div>
     <section class="panel"><h2>Est-ce faisable ?</h2>
       <table class="plans"><thead><tr><th>Dépense</th><th>Prix</th><th>Reste du mois</th><th>Épargne disponible</th><th>Estimation</th><th></th></tr></thead>
-      <tbody>${p.list.map(i => `<tr><td><strong>${esc(i.name)}</strong>${i.key ? `<button data-open="${i.key}">${monthName(i.key)}</button>` : '<small>Pas de mois précis</small>'}</td><td class="num">${fmt(i.amount)}</td><td class="num${neg(i.rest)}">${fmt(i.rest)}</td><td class="num">${fmt(i.savings)}</td><td>${verdict(i)}</td><td>${planButtons(i, true)}</td></tr>`).join('')}</tbody></table>
-      <p class="hint">Les dépenses sont estimées dans l'ordre des mois, puis de la moins chère à la plus chère. Ce qu'une dépense faisable utilise n'est plus disponible pour les suivantes. ${p.list.some(i => !i.key) ? 'Celles sans mois précis passent en dernier, à partir du mois en cours.' : ''}</p></section>
+      <tbody>${p.list.map(i => `<tr><td><strong>${esc(i.name)}</strong></td><td class="num">${fmt(i.amount)}</td><td class="num${neg(i.rest)}">${fmt(i.rest)}</td><td class="num">${fmt(i.savings)}</td><td>${verdict(i)}</td><td>${planButtons(i, true)}</td></tr>`).join('')}</tbody></table>
+      <p class="hint">L'estimation part du mois en cours, de la dépense la moins chère à la plus chère. Ce qu'une dépense utilise n'est plus disponible pour les suivantes.</p></section>
     <section class="panel"><h2>Comparaison</h2><div class="compare">${bar('plan', 'Total prévu', p.total)}${bar('rest', restLabel, p.rest)}${bar('save', 'Total épargné', p.savings)}</div></section></div>`;
 }
 
+const thisMonth = () => { const d = new Date(); return L.ym(d.getFullYear(), d.getMonth() + 1); };
+
+// Depuis un mois, la dépense s'ajoute à ce mois ; depuis l'onglet des dépenses prévues, au mois en cours.
 function markDone(id) {
-  const it = data.items.find(i => i.id === id), d = new Date(), now = L.ym(d.getFullYear(), d.getMonth() + 1);
-  change(`« ${it.name} » ajouté aux sorties de ${monthName(it.anytime ? now : it.start)}.`, () => L.done(data, id, now));
+  const it = data.items.find(i => i.id === id), k = typeof view === 'number' ? key() : thisMonth();
+  change(`« ${it.name} » ajouté aux sorties de ${monthName(k)}.`, () => L.done(data, id, k));
 }
 
 function renderYear() {
-  const now = new Date(), nowKey = L.ym(now.getFullYear(), now.getMonth() + 1), y = L.year(data, year, nowKey);
+  const y = L.year(data, year, thisMonth());
   $('#title').textContent = `Année complète ${year}`;
   // Seuls le mois en cours et les mois passés comptent dans le bilan.
   if (!y.months.length) {
@@ -454,21 +457,63 @@ function openDialog(html, submit) {
   return f;
 }
 
+// Montants réels d'une opération prévisionnelle, enregistrés dès qu'on les ajoute.
+const REAL = {
+  in: { title: 'Entrées réelles', done: 'reçus' },
+  out: { title: 'Dépenses réelles', done: 'dépensés' },
+  save: { title: 'Épargne réelle', done: 'mis de côté' }
+};
+function bindReals(f, id, k) {
+  const box = f.querySelector('#reals'), input = f.querySelector('#op-reel'), err = f.querySelector('#er');
+  const find = () => L.month(data, k).ops.find(o => o.id === id);
+  const show = () => {
+    const op = find();
+    if (!op) return;
+    f.querySelector('#reallist').innerHTML = op.real.map(e => `<li><span class="num">${fmt(e.amount)}</span><button type="button" class="ico" data-real="${esc(e.id)}" title="Retirer" aria-label="Retirer ${fmt(e.amount)}">${CROSS}</button></li>`).join('');
+    f.querySelector('#realsum').innerHTML = `<b class="num">${fmt(op.spent)}</b> ${REAL[op.kind].done} sur <span class="num">${fmt(op.planned)}</span> prévus${op.spent > op.planned ? '. Le total réel remplace le montant prévu.' : ''}`;
+  };
+  const save = () => { $('#toast').hidden = true; persist(); render(); show(); };
+  // Vrai si le champ est vide ou si son montant a été ajouté.
+  const add = () => {
+    const amount = L.parseAmount(input.value), empty = !input.value.trim();
+    err.hidden = empty || amount !== null;
+    if (empty) return true;
+    if (amount === null) { input.focus(); return false; }
+    L.addReal(data, id, k, amount);
+    input.value = '';
+    save();
+    f.querySelector('#reallist').lastElementChild.scrollIntoView({ block: 'nearest' });
+    return true;
+  };
+  f.querySelector('#realadd').onclick = () => { add(); input.focus(); };
+  input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
+  box.onclick = e => {
+    const b = e.target.closest('[data-real]');
+    if (b) { L.removeReal(data, id, k, b.dataset.real); save(); input.focus(); }
+  };
+  $('#dlg').onrefresh = show;
+  show();
+  return add;
+}
+
 function openForm(kind, id) {
   const plan = id && data.items.find(i => i.id === id && i.kind === 'plan');
-  const now = new Date(), k = plan ? plan.start : typeof view === 'number' ? key() : L.ym(year, year === now.getFullYear() ? now.getMonth() + 1 : 1);
+  const k = typeof view === 'number' ? key() : thisMonth();
   const op = plan || (id && L.month(data, k).ops.find(o => o.id === id));
-  const monthly = op && op.type === 'monthly', once = op && !plan && op.type === 'once', when = plan || kind === 'plan', noMonth = plan ? plan.anytime : true;
-  const y0 = Math.min(Number(k.slice(0, 4)), now.getFullYear());
+  const monthly = op && op.type === 'monthly', once = op && !plan && op.type === 'once', when = plan || kind === 'plan';
   const cur = data.settings.currency;
   const sym = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol' }).formatToParts(0).find(p => p.type === 'currency').value;
   const title = op ? `Modifier « ${esc(op.name)} »` : KIND[kind].title;
+  let addPending = null;
   const f = openDialog(`<h2>${title}</h2>
     <div class="field"><label for="op-libelle">Libellé</label><input type="text" id="op-libelle" maxlength="60" autocomplete="off" ${NO_FILL} value="${op ? esc(op.name) : ''}" placeholder="${KIND[op ? op.kind : kind].hint}"><div class="err" id="en" hidden>Donne un libellé à cette opération.</div></div>
-    <div class="field"><label for="op-montant">Montant</label><div class="amount"><input type="text" id="op-montant" inputmode="decimal" autocomplete="off" ${NO_FILL} value="${op ? (op.amount / 100).toFixed(2).replace('.', ',') : ''}" placeholder="0,00"><span>${esc(sym)}</span></div><div class="err" id="ea" hidden>Entre un montant supérieur à 0, par exemple 49,90.</div></div>
+    <div class="field"><label for="op-montant">${op && op.forecast ? 'Montant prévu' : 'Montant'}</label><div class="amount"><input type="text" id="op-montant" inputmode="decimal" autocomplete="off" ${NO_FILL} value="${op ? ((op.planned || op.amount) / 100).toFixed(2).replace('.', ',') : ''}" placeholder="0,00"><span>${esc(sym)}</span></div><div class="err" id="ea" hidden>Entre un montant supérieur à 0, par exemple 49,90.</div></div>
+    ${op && op.forecast ? `<fieldset id="reals"><legend>${REAL[op.kind].title} de ${monthName(k)}</legend><ul id="reallist"></ul>
+      <div class="realrow"><div class="amount"><input type="text" id="op-reel" inputmode="decimal" autocomplete="off" ${NO_FILL} placeholder="Ajouter un montant" aria-label="Montant réel à ajouter"><span>${esc(sym)}</span></div><button type="button" class="btn" id="realadd">Ajouter</button></div>
+      <div class="err" id="er" hidden>Entre un montant supérieur à 0, par exemple 32,50.</div><p id="realsum"></p></fieldset>` : ''}
     ${once ? `<fieldset><legend>Catégorie</legend><div class="trio">${['in', 'out', 'save'].map(n => opt('kind', n, KIND[n].one, '', op.kind === n)).join('')}</div></fieldset>` : ''}
-    ${when ? `<div class="field"><label for="op-mois">Mois prévu</label><div class="pair"><select id="op-mois"><option value="0">Pas de mois précis</option>${MONTHS.map((m, i) => `<option value="${i + 1}"${!noMonth && i + 1 === Number(k.slice(5)) ? ' selected' : ''}>${m}</option>`).join('')}</select><select id="op-annee" aria-label="Année prévue"${noMonth ? ' hidden' : ''}>${Array.from({ length: 16 }, (_, i) => y0 + i).concat(Number(k.slice(0, 4)) > y0 + 15 ? [Number(k.slice(0, 4))] : []).map(y => `<option${y === Number(k.slice(0, 4)) ? ' selected' : ''}>${y}</option>`).join('')}</select></div></div>` : monthly ? `<p>Le changement s'applique à ${monthName(k)} et à tous les mois suivants.</p>` : `<fieldset><legend>Type</legend><div class="${kind === 'out' ? '' : 'duo'}">${opt('type', 'once', 'Ponctuelle', `En ${monthName(k)}`, kind !== 'save')}${opt('type', 'monthly', 'Mensuelle', `Dès ${monthName(k)}`, kind === 'save')}${kind === 'out' ? opt('type', 'plan', 'Dépense prévue', 'Pas encore faite, non déduite du solde', false) : ''}</div></fieldset>`}
-    ${when ? '' : `<label class="opt" id="fc"><input type="checkbox" name="forecast"${op && op.forecast ? ' checked' : ''}><span>Prévisionnelle<small>Montant estimé, signalé comme tel dans les bilans.</small></span></label>`}
+    ${when ? '' : monthly ? `<p>${op.forecast ? `Le libellé et le montant prévu changent aussi pour les mois suivants. Les montants réels restent dans ${monthName(k)}.` : `Le changement s'applique à ${monthName(k)} et à tous les mois suivants.`}</p>` : `<fieldset><legend>Type</legend><div class="${kind === 'out' ? '' : 'duo'}">${opt('type', 'once', 'Ponctuelle', `En ${monthName(k)}`, kind !== 'save')}${opt('type', 'monthly', 'Mensuelle', `Dès ${monthName(k)}`, kind === 'save')}${kind === 'out' ? opt('type', 'plan', 'Dépense prévue', 'Pas encore faite, non déduite du solde', false) : ''}</div></fieldset>`}
+    ${when ? '' : `<label class="opt" id="fc"><input type="checkbox" name="forecast"${op && op.forecast ? ' checked' : ''}><span>Prévisionnelle<small>${op && op.forecast ? 'Montant estimé, signalé comme tel dans les bilans.' : 'Montant estimé. Ajoute ensuite les montants réels avec le crayon.'}</small></span></label>`}
     <div class="end"><button type="button" class="btn" data-cancel>Annuler</button><button class="btn go">${op ? 'Enregistrer' : 'Ajouter'}</button></div>`, f => {
     const name = f.querySelector('#op-libelle').value.trim(), amount = L.parseAmount(f.querySelector('#op-montant').value);
     f.querySelector('#en').hidden = !!name; f.querySelector('#ea').hidden = amount !== null;
@@ -476,22 +521,25 @@ function openForm(kind, id) {
     if (amount === null) { f.querySelector('#op-montant').focus(); return false; }
     const v = n => (f.querySelector(`[name=${n}]:checked`) || {}).value;
     const forecast = !when && !f.querySelector('#fc').hidden && f.querySelector('[name=forecast]').checked;
-    const anytime = !!when && f.querySelector('#op-mois').value === '0';
-    const start = when && !anytime ? L.ym(Number(f.querySelector('#op-annee').value), Number(f.querySelector('#op-mois').value)) : k;
-    if (plan) change(`« ${name} » modifié.`, () => L.edit(data, id, k, { name, amount, start, anytime }));
-    else if (kind === 'plan' || v('type') === 'plan') change(`« ${name} » ajouté aux dépenses prévues.`, () => L.add(data, { kind: 'plan', type: 'once', name, amount, key: start, anytime }));
+    // Un montant réel tapé mais pas encore ajouté est pris en compte.
+    if (addPending && !f.querySelector('#reals').hidden && !addPending()) return false;
+    // Rien d'autre à enregistrer.
+    if (op && name === op.name && amount === (op.planned || op.amount) && forecast === !!op.forecast && (!once || (v('kind') === op.kind && v('type') === op.type))) return;
+    if (plan) change(`« ${name} » modifié.`, () => L.edit(data, id, k, { name, amount }));
+    else if (kind === 'plan' || v('type') === 'plan') change(`« ${name} » ajouté aux dépenses prévues.`, () => L.add(data, { kind: 'plan', type: 'once', name, amount, key: k }));
     else if (op) change(`« ${name} » modifié.`, () => L.edit(data, id, k, { name, amount, kind: v('kind'), type: v('type'), forecast }));
     else change(`« ${name} » ajouté.`, () => L.add(data, { kind, type: v('type'), name, amount, key: k, forecast }));
   });
-  if (when) f.querySelector('#op-mois').onchange = e => { f.querySelector('#op-annee').hidden = e.target.value === '0'; };
-  // Case « prévisionnelle » : pour ce qui est mensuel, et pour toute l'épargne.
+  $('#dlg').onrefresh = null;
+  if (op && op.forecast) addPending = bindReals(f, id, k);
+  // Case « prévisionnelle » : partout, sauf pour une dépense prévue, qui n'est pas dans le solde.
   if (!when) {
     const value = n => (f.querySelector(`[name=${n}]:checked`) || {}).value;
-    const sync = () => { f.querySelector('#fc').hidden = !(monthly || value('type') === 'monthly' || (value('kind') || kind || op.kind) === 'save'); };
+    const sync = () => { f.querySelector('#fc').hidden = value('type') === 'plan'; if (addPending) f.querySelector('#reals').hidden = !f.querySelector('[name=forecast]').checked; };
     f.addEventListener('change', sync);
     sync();
   }
-  f.querySelector('#op-libelle').focus();
+  f.querySelector(addPending ? '#op-reel' : '#op-libelle').focus();
 }
 
 function askDelete(id) {
@@ -539,6 +587,7 @@ window.sync.init({
     const r = window.store.save(data);
     if (!r.ok) toast("L'enregistrement a échoué : " + r.error);
     render();
+    if ($('#dlg').open && $('#dlg').onrefresh) $('#dlg').onrefresh();
   },
   choose: chooseData,
   // L'état n'est visible que dans les réglages : un problème est donc aussi signalé par un message.
