@@ -2,6 +2,25 @@
 // Numéro X.Y : X = version majeure, Y = version mineure de correctifs.
 window.PATCH_NOTES = [
   {
+    version: '0.8',
+    date: '30 décembre 2026',
+    title: 'Dépenses prévues sans mois',
+    notes: [
+      'Une dépense prévue peut rester sans mois précis. Komptes cherche alors le premier mois où elle devient possible.',
+      "Le bouton « C'est fait » l'ajoute aux sorties du mois en cours."
+    ]
+  },
+  {
+    version: '0.7',
+    date: '30 décembre 2026',
+    title: 'Prévisionnel et bilan annuel',
+    notes: [
+      "Case « Prévisionnelle » pour les entrées et sorties mensuelles et pour l'épargne. Ces montants comptent dans les totaux et sont signalés dans les bilans.",
+      "L'année complète compte seulement le mois en cours et les mois passés.",
+      "L'état de la synchronisation est affiché dans les réglages, plus dans la barre de gauche."
+    ]
+  },
+  {
     version: '0.6',
     date: '30 décembre 2026',
     title: 'Années en couleurs',
