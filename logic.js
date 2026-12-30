@@ -85,6 +85,8 @@
         ...realOf(i),
         // Montant estimé, signalé comme tel dans les bilans. Absent quand ce n'est pas le cas.
         ...(i.forecast === true && i.kind !== 'plan' ? { forecast: true } : {}),
+        // Sortie venue d'une dépense prévue validée.
+        ...(i.wasPlan === true && i.kind === 'out' && i.type === 'once' ? { wasPlan: true } : {}),
         // Une dépense prévue n'a pas de mois ; « start » n'est que celui de sa création.
         ...(i.kind === 'plan' ? { anytime: true } : {})
       });
@@ -124,7 +126,7 @@
 
   function month(data, key) {
     const ops = data.items.filter(i => i.kind !== 'plan' && occurs(i, key))
-      .map(i => ({ id: i.id, kind: i.kind, type: i.type, forecast: i.forecast === true, ...valueAt(i, key) }))
+      .map(i => ({ id: i.id, kind: i.kind, type: i.type, forecast: i.forecast === true, wasPlan: i.wasPlan === true, ...valueAt(i, key) }))
       .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, 'fr'));
     const sum = (f, field = 'amount') => ops.filter(f).reduce((s, o) => s + o[field], 0);
     const income = sum(o => o.kind === 'in'), expense = sum(o => o.kind === 'out');
@@ -183,37 +185,29 @@
     return { months, income, expense, saved, forecast, savedBefore: before, savedTotal: savedRunning, balance: income - expense - saved, active, ops: months.flatMap(m => m.ops) };
   }
 
-  // Dépenses prévues, avec une estimation de faisabilité à partir du mois donné, de la moins chère
-  // à la plus chère : chacune puise d'abord dans le reste du mois, puis dans l'épargne, et ce
-  // qu'elle utilise n'est plus disponible pour les suivantes. On cherche le premier mois possible.
+  // Dépenses prévues, avec une estimation de faisabilité à partir du mois donné. Chacune est estimée
+  // seule, sans tenir compte des autres : avec le reste du mois, puis avec l'épargne, sinon on
+  // cherche le premier mois possible.
   function plans(data, from = current()) {
-    const usedRest = {};
-    let usedSavings = 0;
-    const means = key => ({
-      rest: month(data, key).balance - (usedRest[key] || 0),
-      savings: savedTotal(data, key) - usedSavings
-    });
+    const seen = {};
+    const means = key => seen[key] = seen[key] || { rest: month(data, key).balance, savings: savedTotal(data, key) };
     const list = data.items.filter(i => i.kind === 'plan')
       .sort((a, b) => a.amount - b.amount || a.name.localeCompare(b.name, 'fr'))
       .map(i => {
-        const here = means(from);
-        const p = { id: i.id, name: i.name, amount: i.amount, ...here, fromSavings: 0, missing: 0, possible: null };
+        const { rest, savings } = means(from);
+        const p = { id: i.id, name: i.name, amount: i.amount, fromSavings: 0, missing: 0, possible: null };
         for (let n = 0, k = from; n <= 60 && !p.possible; n++, k = shift(k, 1)) {
           const m = means(k);
           if (m.rest >= i.amount || m.rest + m.savings >= i.amount) p.possible = k;
         }
-        if (!p.possible) return { ...p, status: 'no', missing: i.amount - here.rest - here.savings };
-        const fromRest = Math.min(i.amount, Math.max(0, means(p.possible).rest));
-        p.fromSavings = i.amount - fromRest;
-        usedRest[p.possible] = (usedRest[p.possible] || 0) + fromRest;
-        usedSavings += p.fromSavings;
+        if (!p.possible) return { ...p, status: 'no', missing: i.amount - rest - savings };
+        p.fromSavings = i.amount - Math.min(i.amount, Math.max(0, means(p.possible).rest));
         return { ...p, status: p.possible !== from ? 'later' : p.fromSavings ? 'savings' : 'rest' };
       });
     const total = list.reduce((s, p) => s + p.amount, 0);
     const rest = month(data, from).balance, savings = savedTotal(data, from);
     const feasible = list.filter(p => p.possible === from);
-    return { list, from, total, rest, savings, margin: rest + savings - total,
-      feasible: feasible.length, feasibleAmount: feasible.reduce((s, p) => s + p.amount, 0) };
+    return { list, from, total, rest, savings, margin: rest + savings - total, feasible: feasible.length };
   }
 
   // La dépense prévue est faite : elle devient une sortie ponctuelle du mois donné.
@@ -222,7 +216,17 @@
     if (!it) return;
     it.kind = 'out';
     it.start = key;
+    it.wasPlan = true;
     delete it.anytime;
+  }
+
+  // L'inverse : une sortie ponctuelle quitte les sorties et redevient une dépense prévue.
+  function undone(data, id) {
+    const it = data.items.find(i => i.id === id && i.kind === 'out' && i.type === 'once');
+    if (!it) return;
+    it.kind = 'plan';
+    it.anytime = true;
+    for (const k of ['wasPlan', 'forecast', 'real', 'settled']) delete it[k];
   }
 
   // Case « prévisionnelle » : inchangée si on ne précise rien.
@@ -248,6 +252,7 @@
     name = name.trim();
     if (it.type === 'once') {
       Object.assign(it, { name, amount, kind: kind || it.kind, type: type || it.type });
+      if (it.kind !== 'out' || it.type !== 'once') delete it.wasPlan;
       mark(it, forecast);
       return;
     }
@@ -331,5 +336,5 @@
     return out;
   }
 
-  return { current, yearKey, pastYears, ym, shift, empty, normalize, parseAmount, month, savedTotal, plans, done, byName, year, add, edit, addReal, removeReal, settle, previousAmount, remove, yearHasData, CURRENCIES, COLORS, colors, contrast, inkOn, luminance };
+  return { current, yearKey, pastYears, ym, shift, empty, normalize, parseAmount, month, savedTotal, plans, done, undone, byName, year, add, edit, addReal, removeReal, settle, previousAmount, remove, yearHasData, CURRENCIES, COLORS, colors, contrast, inkOn, luminance };
 });

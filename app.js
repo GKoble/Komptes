@@ -145,6 +145,7 @@ document.addEventListener('click', e => {
   else if (b.dataset.edit) openForm(null, b.dataset.edit);
   else if (b.dataset.del) askDelete(b.dataset.del);
   else if (b.dataset.done) markDone(b.dataset.done);
+  else if (b.dataset.undone) markUndone(b.dataset.undone);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleMenu(false); if (e.key === 'Escape' && !$('#yearpop').hidden) { toggleYears(false); $('#yearbtn').focus(); } });
 
@@ -183,17 +184,18 @@ function renderMonth() {
     const was = L.previousAmount(data, o.id, k);
     return was === null ? '' : `<small class="was">Montant modifié ce mois-ci, avant : ${fmt(was)}</small>`;
   };
-  // Les dépenses prévues s'affichent avec les sorties du mois en cours et des mois à venir, sans être comptées.
+  // Les dépenses prévues ont leur propre cadre, dans le mois en cours et les mois à venir. Elles ne sont pas comptées.
   const planned = k >= thisMonth() ? L.plans(data, k).list : [];
-  const plannedRows = planned.length ? `<p class="sub">Dépenses prévues, pas comptées dans le total<span class="num">${fmt(planned.reduce((s, p) => s + p.amount, 0))}</span></p>${planned.map(p => `
-      <div class="op planned"><div><strong title="${esc(p.name)}">${esc(p.name)}</strong>${verdict(p, true)}</div><span class="num">${fmt(p.amount)}</span>${planButtons(p)}</div>`).join('')}` : '';
+  const plannedPanel = `<section class="panel"><h2><i class="plan"></i>Dépenses prévues<em class="num">${fmt(planned.reduce((s, p) => s + p.amount, 0))}</em></h2>${planned.map(p => `
+      <div class="op planned"><div><strong title="${esc(p.name)}">${esc(p.name)}</strong>${verdict(p, true)}</div><span class="num">${fmt(p.amount)}</span>${planButtons(p)}</div>`).join('')}
+      <p class="hint">Pas encore dépensées, donc pas comptées dans le mois.</p></section>`;
   const list = (kind, title, none, addLabel) => {
     const ops = m.ops.filter(o => o.kind === kind);
     return `<section class="panel"><h2><i class="${kind}"></i>${title}<em class="num">${fmt({ in: m.income, out: m.expense, save: m.saved }[kind])}</em></h2>${ops.length ? ops.map(o => `
-      <div class="op"><div><strong title="${esc(o.name)}">${esc(o.name)}</strong><small>${o.type === 'once' ? 'Ponctuelle' : 'Mensuelle'}${o.forecast ? '<span class="chip">Prévisionnelle</span>' : ''}</small>${o.spent ? `<small class="real">${fmt(o.spent)} ${REAL[o.kind].done} sur ${fmt(o.planned)} prévus</small><u class="mini ${o.kind}"><s style="width:${Math.min(100, o.spent / o.planned * 100)}%"></s></u>` : ''}${changed(o)}</div>
+      <div class="op"><div><strong title="${esc(o.name)}">${esc(o.name)}</strong><small>${o.wasPlan ? '<span class="chip plan">Dépense prévue</span>' : o.type === 'once' ? 'Ponctuelle' : 'Mensuelle'}${o.forecast ? '<span class="chip">Prévisionnelle</span>' : ''}</small>${o.spent ? `<small class="real">${fmt(o.spent)} ${REAL[o.kind].done} sur ${fmt(o.planned)} prévus</small><u class="mini ${o.kind}"><s style="width:${Math.min(100, o.spent / o.planned * 100)}%"></s></u>` : ''}${changed(o)}</div>
       <span class="num">${fmt(o.amount)}</span>
-      <button class="ico" data-edit="${o.id}" title="Modifier" aria-label="Modifier ${esc(o.name)}">${EDIT}</button><button class="ico" data-del="${o.id}" title="Supprimer" aria-label="Supprimer ${esc(o.name)}">${BIN}</button></div>`).join('')
-      : `<div class="empty"><p>${none}</p><button class="btn" data-add="${kind}">${addLabel}</button></div>`}${kind === 'out' ? plannedRows : ''}</section>`;
+      ${o.wasPlan ? `<button class="ico" data-undone="${o.id}" title="Remettre dans les dépenses prévues" aria-label="Remettre ${esc(o.name)} dans les dépenses prévues">${RESET}</button>` : ''}<button class="ico" data-edit="${o.id}" title="Modifier" aria-label="Modifier ${esc(o.name)}">${EDIT}</button><button class="ico" data-del="${o.id}" title="Supprimer" aria-label="Supprimer ${esc(o.name)}">${BIN}</button></div>`).join('')
+      : `<div class="empty"><p>${none}</p><button class="btn" data-add="${kind}">${addLabel}</button></div>`}</section>`;
   };
   const parts = split(m.ops, m.expense, 'Répartition des sorties', m.income && m.expense ? pct(m.expense, m.income) + ' des entrées' : '');
   $('#main').innerHTML = `<div class="wrap">
@@ -209,7 +211,7 @@ function renderMonth() {
       ${list('out', "Sorties d'argent", 'Aucune sortie ce mois-ci.', 'Ajouter une sortie')}
       ${list('save', 'Épargne', 'Aucune épargne ce mois-ci.', 'Ajouter une épargne')}
     </div>
-    ${parts}</div>`;
+    ${planned.length ? `<div class="cols two">${plannedPanel}${parts}</div>` : parts}</div>`;
 }
 
 const planButtons = (p, text) => `<button class="${text ? 'btn slim' : 'ico'}" data-done="${p.id}" title="C'est fait : ajouter aux sorties" aria-label="C'est fait : ajouter ${esc(p.name)} aux sorties">${text ? "C'est fait" : CHECK}</button><button class="ico" data-edit="${p.id}" title="Modifier" aria-label="Modifier ${esc(p.name)}">${EDIT}</button><button class="ico" data-del="${p.id}" title="Supprimer" aria-label="Supprimer ${esc(p.name)}">${BIN}</button>`;
@@ -239,15 +241,15 @@ function renderPlans() {
   $('#main').innerHTML = `<div class="wrap">
     <div class="kpis">
       <div><span><i class="plan"></i>Total prévu</span><b>${fmt(p.total)}</b><small>${n} dépense${n > 1 ? 's' : ''} prévue${n > 1 ? 's' : ''}</small></div>
-      <div><span>Faisables</span><b>${p.feasible} sur ${n}</b><small>${p.feasible ? `Pour ${fmt(p.feasibleAmount)}` : '&nbsp;'}</small></div>
+      <div><span>Faisables</span><b>${p.feasible} sur ${n}</b><small>Chacune prise séparément</small></div>
       <div><span>${restLabel}</span><b class="${neg(p.rest)}">${fmt(p.rest)}</b><small>Après sorties et épargne</small></div>
       <div><span><i class="save"></i>Total épargné</span><b>${fmt(p.savings)}</b><small>Jusqu'à fin ${monthName(p.from)}</small></div>
       <div><span>Marge après achats</span><b class="${neg(p.margin)}">${signed(p.margin)}</b><small>Reste + épargne − total prévu</small></div>
     </div>
     <section class="panel"><h2>Est-ce faisable ?</h2>
-      <table class="plans"><thead><tr><th>Dépense</th><th>Prix</th><th>Reste du mois</th><th>Épargne disponible</th><th>Estimation</th><th></th></tr></thead>
-      <tbody>${p.list.map(i => `<tr><td><strong>${esc(i.name)}</strong></td><td class="num">${fmt(i.amount)}</td><td class="num${neg(i.rest)}">${fmt(i.rest)}</td><td class="num">${fmt(i.savings)}</td><td>${verdict(i)}</td><td>${planButtons(i, true)}</td></tr>`).join('')}</tbody></table>
-      <p class="hint">L'estimation part du mois en cours, de la dépense la moins chère à la plus chère. Ce qu'une dépense utilise n'est plus disponible pour les suivantes.</p></section>
+      <table class="plans"><thead><tr><th>Dépense</th><th>Prix</th><th>Estimation</th><th></th></tr></thead>
+      <tbody>${p.list.map(i => `<tr><td><strong>${esc(i.name)}</strong></td><td class="num">${fmt(i.amount)}</td><td>${verdict(i)}</td><td>${planButtons(i, true)}</td></tr>`).join('')}</tbody></table>
+      <p class="hint">Chaque dépense est estimée seule, à partir du mois en cours, sans tenir compte des autres. La marge après achats, elle, les compte toutes.</p></section>
     <section class="panel"><h2>Comparaison</h2><div class="compare">${bar('plan', 'Total prévu', p.total)}${bar('rest', restLabel, p.rest)}${bar('save', 'Total épargné', p.savings)}</div></section></div>`;
 }
 
@@ -257,6 +259,11 @@ const thisMonth = L.current;
 function markDone(id) {
   const it = data.items.find(i => i.id === id), k = typeof view === 'number' ? key() : thisMonth();
   change(`« ${it.name} » ajouté aux sorties de ${monthName(k)}.`, () => L.done(data, id, k));
+}
+
+function markUndone(id) {
+  const it = data.items.find(i => i.id === id);
+  change(`« ${it.name} » remis dans les dépenses prévues.`, () => L.undone(data, id));
 }
 
 function renderYear() {
@@ -518,7 +525,7 @@ function openForm(kind, id) {
       <div class="err" id="er" hidden>Entre un montant supérieur à 0, par exemple 32,50.</div><p id="realsum"></p>
       <label class="opt" id="nowbox"><input type="checkbox" id="op-now"><span>Compter le montant réel dès maintenant<small>Sans attendre la fin du mois.</small></span></label></fieldset>` : ''}
     ${once ? `<fieldset><legend>Catégorie</legend><div class="trio">${['in', 'out', 'save'].map(n => opt('kind', n, KIND[n].one, '', op.kind === n)).join('')}</div></fieldset>` : ''}
-    ${when ? '' : monthly ? `<p>${op.forecast ? `Le libellé et le montant prévu changent aussi pour les mois suivants. Les montants réels restent dans ${monthName(k)}.` : `Le changement s'applique à ${monthName(k)} et à tous les mois suivants.`}</p>` : `<fieldset><legend>Type</legend><div class="${kind === 'out' ? '' : 'duo'}">${opt('type', 'once', 'Ponctuelle', `En ${monthName(k)}`, kind !== 'save')}${opt('type', 'monthly', 'Mensuelle', `Dès ${monthName(k)}`, kind === 'save')}${kind === 'out' ? opt('type', 'plan', 'Dépense prévue', 'Pas encore faite, non déduite du solde', false) : ''}</div></fieldset>`}
+    ${when ? '' : monthly ? `<p>${op.forecast ? `Le libellé et le montant prévu changent aussi pour les mois suivants. Les montants réels restent dans ${monthName(k)}.` : `Le changement s'applique à ${monthName(k)} et à tous les mois suivants.`}</p>` : `<fieldset><legend>Type</legend><div class="${kind === 'out' || (once && op.kind === 'out') ? '' : 'duo'}">${opt('type', 'once', 'Ponctuelle', `En ${monthName(k)}`, kind !== 'save')}${opt('type', 'monthly', 'Mensuelle', `Dès ${monthName(k)}`, kind === 'save')}${kind === 'out' || (once && op.kind === 'out') ? opt('type', 'plan', 'Dépense prévue', op ? 'Quitte les sorties de ce mois, non déduite du solde' : 'Pas encore faite, non déduite du solde', false) : ''}</div></fieldset>`}
     ${when ? '' : `<label class="opt" id="fc"><input type="checkbox" name="forecast"${op && op.forecast ? ' checked' : ''}><span>Prévisionnelle<small>${op && op.forecast ? 'Montant estimé, signalé comme tel dans les bilans.' : 'Montant estimé. Ajoute ensuite les montants réels avec le crayon.'}</small></span></label>`}
     <div class="end"><button type="button" class="btn" data-cancel>Annuler</button><button class="btn go">${op ? 'Enregistrer' : 'Ajouter'}</button></div>`, f => {
     const name = f.querySelector('#op-libelle').value.trim(), amount = L.parseAmount(f.querySelector('#op-montant').value);
@@ -532,6 +539,7 @@ function openForm(kind, id) {
     // Rien d'autre à enregistrer.
     if (op && name === op.name && amount === (op.planned || op.amount) && forecast === !!op.forecast && (!once || (v('kind') === op.kind && v('type') === op.type))) return;
     if (plan) change(`« ${name} » modifié.`, () => L.edit(data, id, k, { name, amount }));
+    else if (op && v('type') === 'plan') change(`« ${name} » remis dans les dépenses prévues.`, () => { L.edit(data, id, k, { name, amount }); L.undone(data, id); });
     else if (kind === 'plan' || v('type') === 'plan') change(`« ${name} » ajouté aux dépenses prévues.`, () => L.add(data, { kind: 'plan', type: 'once', name, amount, key: k }));
     else if (op) change(`« ${name} » modifié.`, () => L.edit(data, id, k, { name, amount, kind: v('kind'), type: v('type'), forecast }));
     else change(`« ${name} » ajouté.`, () => L.add(data, { kind, type: v('type'), name, amount, key: k, forecast }));
@@ -541,7 +549,15 @@ function openForm(kind, id) {
   // Case « prévisionnelle » : partout, sauf pour une dépense prévue, qui n'est pas dans le solde.
   if (!when) {
     const value = n => (f.querySelector(`[name=${n}]:checked`) || {}).value;
-    const sync = () => { f.querySelector('#fc').hidden = value('type') === 'plan'; if (addPending) f.querySelector('#reals').hidden = !f.querySelector('[name=forecast]').checked; };
+    const planOpt = f.querySelector('[name=type][value=plan]');
+    const sync = () => {
+      // Seule une sortie peut redevenir une dépense prévue.
+      if (once && planOpt) {
+        const out = value('kind') === 'out';
+        planOpt.closest('label').hidden = !out;
+        if (!out && planOpt.checked) f.querySelector('[name=type][value=once]').checked = true;
+      }
+      f.querySelector('#fc').hidden = value('type') === 'plan'; if (addPending) f.querySelector('#reals').hidden = !f.querySelector('[name=forecast]').checked || value('type') === 'plan'; };
     f.addEventListener('change', sync);
     sync();
   }

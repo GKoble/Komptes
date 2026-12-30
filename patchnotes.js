@@ -3,6 +3,25 @@
 // X ne change que sur demande. Une entrée = version, date, titre court, puis une phrase simple par changement.
 window.PATCH_NOTES = [
   {
+    version: '0.16',
+    date: '30 décembre 2026',
+    title: 'Dépenses prévues à part',
+    notes: [
+      "Dans un mois, les dépenses prévues ont leur propre cadre, séparé des sorties d'argent.",
+      'La faisabilité de chaque dépense prévue est estimée seule, sans tenir compte des autres.'
+    ]
+  },
+  {
+    version: '0.15',
+    date: '30 décembre 2026',
+    title: 'Dépenses prévues validées',
+    notes: [
+      "Une dépense prévue validée garde l'étiquette « Dépense prévue » dans les sorties d'argent.",
+      'Une flèche la remet dans les dépenses prévues si elle a été validée par erreur.',
+      'Le crayon permet aussi de transformer une sortie ponctuelle en dépense prévue.'
+    ]
+  },
+  {
     version: '0.14',
     date: '30 décembre 2026',
     title: 'Montant réel dès maintenant',
