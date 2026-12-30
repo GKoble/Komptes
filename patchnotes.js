@@ -3,6 +3,32 @@
 // X ne change que sur demande. Une entrée = version, date, titre court, puis une phrase simple par changement.
 window.PATCH_NOTES = [
   {
+    version: '0.14',
+    date: '30 décembre 2026',
+    title: 'Montant réel dès maintenant',
+    notes: [
+      'Dans une opération prévisionnelle, une case permet de compter le montant réel sans attendre la fin du mois.',
+      'Elle vaut pour le mois affiché et peut être décochée à tout moment.'
+    ]
+  },
+  {
+    version: '0.13',
+    date: '30 décembre 2026',
+    title: 'Version affichée',
+    notes: [
+      'Le numéro de version est affiché à droite du nom Komptes.'
+    ]
+  },
+  {
+    version: '0.12',
+    date: '30 décembre 2026',
+    title: 'Mois terminés au montant réel',
+    notes: [
+      'Une fois le mois terminé, une opération prévisionnelle compte pour la somme de ses montants réels, même si elle est inférieure au prévu.',
+      "Si aucun montant réel n'a été saisi, le montant prévu reste compté et signalé comme prévisionnel."
+    ]
+  },
+  {
     version: '0.11',
     date: '30 décembre 2026',
     title: 'Montants réels',

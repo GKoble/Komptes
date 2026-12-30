@@ -49,14 +49,19 @@
   }
 
   // Montants réels vus comme une table { "mois/identifiant": montant }, et retour.
-  const flat = real => Object.fromEntries(Object.entries(real || {}).flatMap(([k, list]) => list.map(e => [k + '/' + e.id, e.amount])));
+  // « mois/ » sans identifiant : la case « compter le réel dès maintenant » est cochée.
+  const flat = i => Object.fromEntries([
+    ...Object.entries(i.real || {}).flatMap(([k, list]) => list.map(e => [k + '/' + e.id, e.amount])),
+    ...(i.settled || []).map(k => [k + '/', 1])
+  ]);
   function withReal(item, table) {
-    const { real, ...rest } = item, out = {};
+    const { real, settled, ...rest } = item, out = {}, early = [];
     for (const p of Object.keys(table).sort()) {
       const k = p.slice(0, 7);
+      if (p.length === 8) { early.push(k); continue; }
       (out[k] = out[k] || []).push({ id: p.slice(8), amount: table[p] });
     }
-    return itemText(L.normalize(wrap([Object.keys(out).length ? { ...rest, real: out } : rest])).items[0]);
+    return itemText(L.normalize(wrap([{ ...rest, real: out, settled: early }])).items[0]);
   }
 
   // Même opération changée des deux côtés : les montants réels ajoutés de chaque côté sont tous gardés.
@@ -64,7 +69,7 @@
   function mergeItem(base, local, remote) {
     const [b, l, r] = [base, local, remote].map(x => JSON.parse(x)), bare = i => withReal(i, {});
     const keep = bare(l) !== bare(b) ? l : r;
-    return withReal(keep, apply(flat(r.real), diff(flat(b.real), flat(l.real))));
+    return withReal(keep, apply(flat(r), diff(flat(b), flat(l))));
   }
 
   // Deux appareils hors ligne ont pu changer la même opération mensuelle à des mois différents :
@@ -77,7 +82,7 @@
       if (i.type === 'monthly') (groups[i.group] = groups[i.group] || []).push([k, i]);
     }
     for (const g of Object.values(groups)) {
-      const table = Object.assign({}, ...g.map(([, i]) => flat(i.real)));
+      const table = Object.assign({}, ...g.map(([, i]) => flat(i)));
       g.sort(([a, x], [b, y]) => x.start.localeCompare(y.start) || (a < b ? -1 : 1));
       for (let n = 0; n < g.length - 1; n++) {
         const [k, i] = g[n], next = g[n + 1][1].start;

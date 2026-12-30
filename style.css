@@ -27,6 +27,8 @@ button { cursor: pointer; border: 0; background: none; }
 /* Barre de gauche */
 #sidebar { grid-area: 1 / 1 / 3 / 2; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 #brand { flex: none; height: 92px; display: flex; align-items: center; padding: 0 30px; border-bottom: 1px solid var(--line); font-size: 32px; font-weight: 800; letter-spacing: -.01em; }
+#brand { align-items: baseline; gap: 10px; line-height: 91px; }
+#version { font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--ink3); }
 #yearbox { flex: none; position: relative; padding: 9px 9px 6px; }
 #yearbtn { width: 100%; height: 52px; padding: 0 20px 0 21px; border-radius: 12px; background: var(--year); color: var(--on-year); font: 400 32px/1 'Noto Sans', sans-serif; display: flex; align-items: center; justify-content: space-between; }
 #yearbtn:hover { background: color-mix(in srgb, var(--year), #fff 12%); }
@@ -165,6 +167,8 @@ h2.sec { margin: 0; padding: 16px 24px; font-size: 18px; border-bottom: 1px soli
 #reals > .realrow { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
 .realrow .btn { height: 42px; }
 .realrow input { width: 100%; height: 42px; border-radius: 10px; background: var(--bg); border: 1px solid var(--edge); padding: 0 12px; }
+#nowbox { margin-top: 10px; }
+.opt:has(:disabled) { opacity: .5; cursor: default; }
 #realsum { margin-top: 8px; font-size: 15px; } #realsum b { color: var(--ink); }
 .op small.real { color: var(--ink2); }
 .op .mini { display: block; height: 4px; max-width: 200px; margin-top: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
@@ -264,7 +268,7 @@ fieldset > div.trio { grid-template-columns: repeat(3, 1fr); }
   #actions .btn { flex: 1; justify-content: center; }
   #sidebar { position: fixed; z-index: 12; inset: 0 auto 0 0; width: 272px; transform: translateX(-100%); visibility: hidden; transition: transform .18s, visibility .18s; }
   #sidebar.open { transform: none; visibility: visible; }
-  #brand { height: 72px; }
+  #brand { height: 72px; line-height: 71px; }
   #shade { position: fixed; z-index: 11; inset: 0; background: #000000a6; }
   #shade:not([hidden]) { display: block; }
   .wrap { gap: 14px; } .cols { gap: 14px; }

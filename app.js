@@ -251,7 +251,7 @@ function renderPlans() {
     <section class="panel"><h2>Comparaison</h2><div class="compare">${bar('plan', 'Total prévu', p.total)}${bar('rest', restLabel, p.rest)}${bar('save', 'Total épargné', p.savings)}</div></section></div>`;
 }
 
-const thisMonth = () => { const d = new Date(); return L.ym(d.getFullYear(), d.getMonth() + 1); };
+const thisMonth = L.current;
 
 // Depuis un mois, la dépense s'ajoute à ce mois ; depuis l'onglet des dépenses prévues, au mois en cours.
 function markDone(id) {
@@ -464,13 +464,17 @@ const REAL = {
   save: { title: 'Épargne réelle', done: 'mis de côté' }
 };
 function bindReals(f, id, k) {
-  const box = f.querySelector('#reals'), input = f.querySelector('#op-reel'), err = f.querySelector('#er');
+  const box = f.querySelector('#reals'), input = f.querySelector('#op-reel'), err = f.querySelector('#er'), now = f.querySelector('#op-now');
   const find = () => L.month(data, k).ops.find(o => o.id === id);
   const show = () => {
     const op = find();
     if (!op) return;
     f.querySelector('#reallist').innerHTML = op.real.map(e => `<li><span class="num">${fmt(e.amount)}</span><button type="button" class="ico" data-real="${esc(e.id)}" title="Retirer" aria-label="Retirer ${fmt(e.amount)}">${CROSS}</button></li>`).join('');
-    f.querySelector('#realsum').innerHTML = `<b class="num">${fmt(op.spent)}</b> ${REAL[op.kind].done} sur <span class="num">${fmt(op.planned)}</span> prévus${op.spent > op.planned ? '. Le total réel remplace le montant prévu.' : ''}`;
+    f.querySelector('#realsum').innerHTML = `<b class="num">${fmt(op.spent)}</b> ${REAL[op.kind].done} sur <span class="num">${fmt(op.planned)}</span> prévus${op.spent && op.closed ? '. Le mois est terminé : le total réel est compté.' : op.spent && op.settled ? '. Le total réel est compté.' : op.spent > op.planned ? '. Le total réel remplace le montant prévu.' : op.closed ? '. Le mois est terminé sans montant réel : le montant prévu reste compté.' : ''}`;
+    // Inutile une fois le mois terminé ; possible seulement s'il y a un montant réel.
+    now.closest('label').hidden = op.closed;
+    now.checked = op.settled && op.spent > 0;
+    now.disabled = !op.spent;
   };
   const save = () => { $('#toast').hidden = true; persist(); render(); show(); };
   // Vrai si le champ est vide ou si son montant a été ajouté.
@@ -491,6 +495,7 @@ function bindReals(f, id, k) {
     const b = e.target.closest('[data-real]');
     if (b) { L.removeReal(data, id, k, b.dataset.real); save(); input.focus(); }
   };
+  now.onchange = () => { L.settle(data, id, k, now.checked); save(); };
   $('#dlg').onrefresh = show;
   show();
   return add;
@@ -510,7 +515,8 @@ function openForm(kind, id) {
     <div class="field"><label for="op-montant">${op && op.forecast ? 'Montant prévu' : 'Montant'}</label><div class="amount"><input type="text" id="op-montant" inputmode="decimal" autocomplete="off" ${NO_FILL} value="${op ? ((op.planned || op.amount) / 100).toFixed(2).replace('.', ',') : ''}" placeholder="0,00"><span>${esc(sym)}</span></div><div class="err" id="ea" hidden>Entre un montant supérieur à 0, par exemple 49,90.</div></div>
     ${op && op.forecast ? `<fieldset id="reals"><legend>${REAL[op.kind].title} de ${monthName(k)}</legend><ul id="reallist"></ul>
       <div class="realrow"><div class="amount"><input type="text" id="op-reel" inputmode="decimal" autocomplete="off" ${NO_FILL} placeholder="Ajouter un montant" aria-label="Montant réel à ajouter"><span>${esc(sym)}</span></div><button type="button" class="btn" id="realadd">Ajouter</button></div>
-      <div class="err" id="er" hidden>Entre un montant supérieur à 0, par exemple 32,50.</div><p id="realsum"></p></fieldset>` : ''}
+      <div class="err" id="er" hidden>Entre un montant supérieur à 0, par exemple 32,50.</div><p id="realsum"></p>
+      <label class="opt" id="nowbox"><input type="checkbox" id="op-now"><span>Compter le montant réel dès maintenant<small>Sans attendre la fin du mois.</small></span></label></fieldset>` : ''}
     ${once ? `<fieldset><legend>Catégorie</legend><div class="trio">${['in', 'out', 'save'].map(n => opt('kind', n, KIND[n].one, '', op.kind === n)).join('')}</div></fieldset>` : ''}
     ${when ? '' : monthly ? `<p>${op.forecast ? `Le libellé et le montant prévu changent aussi pour les mois suivants. Les montants réels restent dans ${monthName(k)}.` : `Le changement s'applique à ${monthName(k)} et à tous les mois suivants.`}</p>` : `<fieldset><legend>Type</legend><div class="${kind === 'out' ? '' : 'duo'}">${opt('type', 'once', 'Ponctuelle', `En ${monthName(k)}`, kind !== 'save')}${opt('type', 'monthly', 'Mensuelle', `Dès ${monthName(k)}`, kind === 'save')}${kind === 'out' ? opt('type', 'plan', 'Dépense prévue', 'Pas encore faite, non déduite du solde', false) : ''}</div></fieldset>`}
     ${when ? '' : `<label class="opt" id="fc"><input type="checkbox" name="forecast"${op && op.forecast ? ' checked' : ''}><span>Prévisionnelle<small>${op && op.forecast ? 'Montant estimé, signalé comme tel dans les bilans.' : 'Montant estimé. Ajoute ensuite les montants réels avec le crayon.'}</small></span></label>`}
@@ -561,6 +567,13 @@ $('#file').onchange = async e => {
   else toast('Import impossible : ' + r.error);
 };
 window.addEventListener('hashchange', () => show(fromHash()));
+// Page restée ouverte pendant un changement de mois : les bilans se mettent à jour au retour dessus.
+let shownMonth = thisMonth();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || shownMonth === thisMonth()) return;
+  shownMonth = thisMonth();
+  render();
+});
 // Komptes ouvert dans un autre onglet : reprendre ce qui vient d'y être enregistré.
 window.addEventListener('storage', e => {
   if (e.key !== window.store.KEY) return;
@@ -569,6 +582,8 @@ window.addEventListener('storage', e => {
   data = window.store.load().data;
   render();
 });
+
+$('#version').textContent = window.PATCH_NOTES[0].version;
 
 const loaded = window.store.load();
 data = loaded.data;

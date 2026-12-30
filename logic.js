@@ -56,7 +56,9 @@
       const list = i.real[k].filter(e => e && typeof e.id === 'string' && goodAmount(e.amount)).map(e => ({ id: e.id, amount: e.amount }));
       if (list.length) real[k] = list.sort((a, b) => a.id < b.id ? -1 : 1);
     }
-    return Object.keys(real).length ? { real } : {};
+    // Mois où le réel est compté sans attendre la fin du mois.
+    const settled = [...new Set(Array.isArray(i.settled) ? i.settled : [])].filter(k => YM.test(k)).sort();
+    return { ...(Object.keys(real).length ? { real } : {}), ...(settled.length ? { settled } : {}) };
   }
 
   function normalize(d) {
@@ -108,12 +110,16 @@
   }
 
   // Valeur d'une opération pour un mois. Prévisionnelle, elle garde le montant prévu tant que la somme
-  // des montants réels ne le dépasse pas. « left » est la part encore estimée.
+  // des montants réels ne le dépasse pas. Une fois le mois terminé, ou plus tôt si
+  // la case est cochée, seul le réel compte, s'il y en a.
+  // « left » est la part encore estimée.
+  const current = () => ym(new Date().getFullYear(), new Date().getMonth() + 1);
   function valueAt(i, key) {
     const o = i.overrides[key], planned = o ? o.amount : i.amount;
     const real = (i.forecast && i.real && i.real[key]) || [], spent = real.reduce((s, e) => s + e.amount, 0);
-    const amount = i.forecast ? Math.max(planned, spent) : planned;
-    return { name: o ? o.name : i.name, planned, real, spent, amount, left: i.forecast ? amount - spent : 0 };
+    const closed = key < current(), settled = (i.settled || []).includes(key);
+    const amount = !i.forecast ? planned : (closed || settled) && spent ? spent : Math.max(planned, spent);
+    return { name: o ? o.name : i.name, planned, real, spent, closed, settled, amount, left: i.forecast ? amount - spent : 0 };
   }
 
   function month(data, key) {
@@ -180,7 +186,7 @@
   // Dépenses prévues, avec une estimation de faisabilité à partir du mois donné, de la moins chère
   // à la plus chère : chacune puise d'abord dans le reste du mois, puis dans l'épargne, et ce
   // qu'elle utilise n'est plus disponible pour les suivantes. On cherche le premier mois possible.
-  function plans(data, from = ym(new Date().getFullYear(), new Date().getMonth() + 1)) {
+  function plans(data, from = current()) {
     const usedRest = {};
     let usedSavings = 0;
     const means = key => ({
@@ -245,7 +251,7 @@
       mark(it, forecast);
       return;
     }
-    const cut = test => it.real ? { real: from(it.real, test) } : {};
+    const cut = test => ({ ...(it.real ? { real: from(it.real, test) } : {}), ...(it.settled ? { settled: it.settled.filter(test) } : {}) });
     for (const g of data.items)
       if (g.group === it.group && g.start >= key) { Object.assign(g, { name, amount, overrides: {} }); mark(g, forecast); }
     if (it.start < key) {
@@ -269,8 +275,16 @@
     const it = data.items.find(i => i.id === id);
     if (!it || !it.real || !it.real[key]) return;
     it.real[key] = it.real[key].filter(e => e.id !== realId);
-    if (!it.real[key].length) delete it.real[key];
+    if (!it.real[key].length) { delete it.real[key]; settle(data, id, key, false); }
     if (!Object.keys(it.real).length) delete it.real;
+  }
+
+  // Compter ou non le réel dès maintenant pour un mois.
+  function settle(data, id, key, on) {
+    const it = data.items.find(i => i.id === id);
+    if (!it || it.kind === 'plan') return;
+    it.settled = (it.settled || []).filter(k => k !== key).concat(on ? [key] : []);
+    if (!it.settled.length) delete it.settled;
   }
 
   // Montant précédent d'une opération mensuelle, s'il change ce mois-ci ; sinon null.
@@ -292,7 +306,7 @@
     const it = data.items.find(i => i.id === id);
     if (!it) return;
     if (it.type === 'once') { data.items = data.items.filter(i => i !== it); return; }
-    if (scope === 'one') { it.skip.push(key); delete it.overrides[key]; if (it.real) delete it.real[key]; return; }
+    if (scope === 'one') { it.skip.push(key); delete it.overrides[key]; if (it.real) delete it.real[key]; settle(data, id, key, false); return; }
     if (scope === 'all') { data.items = data.items.filter(i => i.group !== it.group); return; }
     data.items = data.items.filter(i => i.group !== it.group || i.start < key);
     if (it.start < key) {
@@ -300,6 +314,7 @@
       it.skip = it.skip.filter(k => k < key);
       it.overrides = from(it.overrides, k => k < key);
       if (it.real) it.real = from(it.real, k => k < key);
+      if (it.settled) it.settled = it.settled.filter(k => k < key);
     }
   }
 
@@ -316,5 +331,5 @@
     return out;
   }
 
-  return { yearKey, pastYears, ym, shift, empty, normalize, parseAmount, month, savedTotal, plans, done, byName, year, add, edit, addReal, removeReal, previousAmount, remove, yearHasData, CURRENCIES, COLORS, colors, contrast, inkOn, luminance };
+  return { current, yearKey, pastYears, ym, shift, empty, normalize, parseAmount, month, savedTotal, plans, done, byName, year, add, edit, addReal, removeReal, settle, previousAmount, remove, yearHasData, CURRENCIES, COLORS, colors, contrast, inkOn, luminance };
 });
